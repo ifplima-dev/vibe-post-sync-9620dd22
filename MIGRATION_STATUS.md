@@ -72,6 +72,10 @@ Cinco funções atualizadas pelo painel em 14/12: `meta-auth-url`, `meta-oauth`,
 
 O perfil deixa de anunciar TikTok/YouTube como indisponíveis para conexão e remove a afirmação antiga de IA integrada/fallback pago. A opção de IA está desativada pela configuração do ambiente e o padrão de novas preferências é desligado. Nenhuma preferência existente foi regravada automaticamente. Publicações e IA permanecem bloqueadas.
 
+Homologação atualizada pelo Pages Direct Upload, deployment `1b0bb00d-0a08-4478-8d68-b6afbf9176f3`, fonte `3cc04b446578fa3131da788366d45caed4bd8e9f`, status `deploy: success`. As quatro entradas sociais foram acionadas na sessão autenticada real e exibiram a mensagem de configuração pendente, sem navegação para provedores. Antes e depois: zero conexões ativas e zero states OAuth. Controle de IA desabilitado/desmarcado e aviso de publicações bloqueadas conferidos. Artefatos: `oauth-readiness-deployment.json`, `oauth-authenticated-readiness-result.txt` e `confirmed-signup-result.txt`. Esses testes não comprovam consentimento/troca de tokens reais.
+
+Na revisão do diálogo TikTok foi corrigida uma promessa antiga: conexão não significa publicação disponível. A publicação TikTok continua pendente de implementação e validação, além das aprovações da plataforma. Typecheck e build de homologação passaram; permanece o warning conhecido de chunk principal ~875 KB.
+
 O usuário indicou o candidato Meta `3819208201543029`, mas sua titularidade/nome ainda não foram confirmados: o portal exige login no navegador interno. Corrigiu também a informação anterior: não existe projeto Google do SocialHub. A tentativa de criação abriu `Aumentar limite do projeto`: a conta Google atingiu a cota de projetos. Não foi criado projeto, excluído recurso alheio, contratado serviço ou enviado pedido de aumento em nome do usuário. TikTok também aguarda criação do aplicativo.
 
 Valores de homologação conferidos no código e no ambiente:

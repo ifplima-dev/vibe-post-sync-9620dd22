@@ -240,7 +240,9 @@ export function ConnectAccountDialog({ open, onOpenChange, platform }: ConnectAc
           <DialogDescription>
             {showManualForm 
               ? "Cole apenas o Access Token - buscaremos os outros dados automaticamente"
-              : `Conecte sua conta do ${info.name} para publicar vídeos e gerenciar comentários.`
+              : info.type === "tiktok"
+                ? "Prepare a conexão da sua conta TikTok. A publicação nesta rede ainda está indisponível."
+                : `Conecte sua conta do ${info.name} para publicar vídeos e gerenciar comentários.`
             }
           </DialogDescription>
         </DialogHeader>
@@ -348,9 +350,9 @@ export function ConnectAccountDialog({ open, onOpenChange, platform }: ConnectAc
 
             <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30">
               <p className="text-xs text-amber-200">
-                <strong>Nota:</strong> A publicação de vídeos no TikTok requer aprovação 
-                do scope video.upload pelo TikTok. Conectar a conta funcionará, mas a 
-                publicação pode precisar de aprovação adicional.
+                <strong>Nota:</strong> Conectar a conta não libera a publicação no TikTok.
+                Esse recurso ainda precisa ser concluído e validado no SocialHub,
+                além das aprovações exigidas pelo TikTok. Publicações reais continuam bloqueadas.
               </p>
             </div>
           </div>
