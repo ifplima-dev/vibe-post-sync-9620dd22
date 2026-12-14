@@ -64,6 +64,27 @@ Evidências e artefatos de implantação: `C:\Users\Ifplima\.codex\visualization
 
 ## Repositório e ambiente
 
+### Preparação do cadastro e da reconexão social
+
+O usuário autorizou o teste de cadastro/confirmação por e-mail e escolheu usar o endereço administrativo já elegível ao envio padrão. SMTP próprio está desativado. O envio padrão só atende membros da equipe e tem limite reduzido; para atender outros destinatários será necessário SMTP próprio, conforme a [documentação do Supabase](https://supabase.com/docs/guides/auth/auth-smtp). Não foram alteradas a equipe, a confirmação obrigatória ou as proteções para contornar esse limite. A entrega e a confirmação do e-mail ainda não foram testadas; o cadastro aguarda a definição da senha pelo usuário.
+
+Valores de homologação conferidos no código e no ambiente:
+
+- Origem do aplicativo: `https://socialhub-staging.pages.dev`.
+- Callback social comum, sem query ou barra final: `https://socialhub-staging.pages.dev/auth/callback`.
+- Confirmação de cadastro Supabase retorna à raiz `https://socialhub-staging.pages.dev/`, já autorizada no painel. Esse fluxo é separado do callback social.
+- Webhook Meta, se futuramente configurado: `https://vdlqirqbwlyydpqncysd.supabase.co/functions/v1/meta-webhook`; exige assinatura HMAC e token de verificação próprios. Nenhuma assinatura foi cadastrada nos provedores.
+
+| Rede | Preparação necessária no aplicativo oficial | Configuração somente no backend | Estado atual |
+|---|---|---|---|
+| YouTube | OAuth Client Web, YouTube Data API v3, callback exato acima, conta/canal de teste e consentimento adequados aos escopos solicitados | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Ausentes. Código solicita `youtube.upload`, `youtube.readonly` e `userinfo.profile`; não houve consentimento ou conexão real |
+| Facebook / Instagram | Aplicativo Meta próprio com Facebook Login, callback exato; Instagram profissional vinculado a Página e usuário com acesso à Página | `META_APP_ID`, `META_APP_SECRET`; para webhook, `META_WEBHOOK_VERIFY_TOKEN` | Ausentes. OAuth/comentários ainda contêm `v19.0`, encerrada em 21/05/2026; corrigir e testar antes da reconexão. Publicadores usam `v21.0`, que expira em 21/01/2027; não liberar produção sem revisar a versão |
+| TikTok | Aplicativo e Login Kit Web, callback HTTPS exato e usuário de sandbox autorizado; aprovações separadas para escopos de conteúdo | `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` | Ausentes. Conexão não testada e `tiktok-publish` continua inexistente; manter o impedimento de publicação documentado |
+
+As seis credenciais de aplicativos sociais não estão cadastradas nas secrets do projeto; somente as flags de bloqueio e origins foram configuradas. Nenhuma conta foi reconectada, permissão de provedor concedida, token importado ou publicação executada. As credenciais devem ser preenchidas diretamente no backend quando os aplicativos oficiais estiverem identificados, sem trânsito pelo chat.
+
+Referências para a próxima execução: [Google OAuth Web Server](https://developers.google.com/identity/protocols/oauth2/web-server), [versões Meta](https://developers.facebook.com/docs/graph-api/changelog/versions), [TikTok Login Kit Web](https://developers.tiktok.com/docs/en/login-kit-web).
+
 | Item | Evidência / estado |
 |---|---|
 | Origem | `ifplima-dev/vibe-post-sync-9620dd22`, público na consulta ao GitHub |
