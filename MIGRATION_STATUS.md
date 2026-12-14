@@ -48,9 +48,12 @@ Evidências e artefatos de implantação: `C:\Users\Ifplima\.codex\visualization
 - Frontend aberto no navegador interno em `http://127.0.0.1:8080/auth`, sem controlar o Chrome do usuário. Teste de login com identidade fictícia em `example.invalid` retornou `Email ou senha incorretos.`; acesso sem sessão a `/upload` retornou a `/auth`. Não foi criada conta nem enviada mensagem.
 - O frontend exibe `Homologação — publicações reais bloqueadas.`. Upload imediato, lote imediato, publicação de agendamento e alterações em comentários têm bloqueio no cliente, além do bloqueio independente já existente no backend. A fila de lote recusa envio imediato antes de transferir a mídia.
 - Cadastro passa a informar necessidade de confirmação de e-mail quando o Supabase não retorna sessão, sem afirmar login concluído. Esse fluxo completo de confirmação ainda depende de teste com o usuário.
-- Supabase Auth: Site URL `http://127.0.0.1:8080`; redirects exatos `http://127.0.0.1:8080/` e `http://localhost:8080/`. Painel confirmou duas URLs salvas. Evidência: `auth-url-result.txt`. Não foram adicionados curingas nem desativada a confirmação de e-mail.
+- Supabase Auth: Site URL `https://socialhub-staging.pages.dev`; redirects exatos `https://socialhub-staging.pages.dev/`, `http://127.0.0.1:8080/` e `http://localhost:8080/`. Painel confirmou três URLs salvas. `SOCIALHUB_APP_ORIGINS` inclui somente esses três origins, sem curingas. Evidências: `hosted-auth-url-result.txt` e `hosted-origins-result.txt`. A confirmação de e-mail não foi desativada.
 - TypeScript passou após os ajustes. A aparência da aplicação existente foi preservada; a proposta visual completa ainda aguarda avaliação.
-- Cloudflare Dashboard foi aberto no navegador interno, mas exige login. A hospedagem externa ainda não foi criada. Para Pages, usar `npm ci --ignore-scripts`, build `npm run build:staging`, saída `dist`, Node 24; manter os bloqueios. Depois que o domínio de homologação existir, cadastrar sua URL exata em Auth e nas origens do backend antes de testar e-mails/OAuth.
+- O Dashboard Cloudflare exigia login, mas o conector instalado posteriormente já estava autenticado. A homologação foi implantada por ele em **https://socialhub-staging.pages.dev**, projeto `socialhub-staging`, deployment `2dea280d-fa84-4faf-b54c-293858f8789f`, com status `deploy: success`. Fonte do build: commit `995637d51714b6c24a36acc40ecf14225c928d74` da branch de migração. Foram enviados sete assets estáticos e os dois arquivos de headers/redirects, sem Functions, domínio personalizado, R2 ou contratação de produto pago.
+- Testes no domínio hospedado: tela com aviso de homologação; login fictício recusado; `/upload` sem sessão redirecionado a `/auth`; HTML, JavaScript e `/auth/callback` com HTTP 200; callback com `Cache-Control: no-store`; headers `nosniff` e `X-Frame-Options: DENY`; preflight de Edge Function com HTTP 204 e origem exata da homologação permitida. Não se declarou validado cadastro/login real, e-mail, upload de mídia ou reconexão social.
+- Evidências adicionais na pasta de artefatos: `cloudflare-deployment-receipt.json` com IDs e hashes SHA-256, `hosted-login-result.txt` e as configurações do Supabase mencionadas acima. As três flags de publicação/IA continuam com digest correspondente a `false`.
+- Método Pages Direct Upload, sem integração Git automática. Para atualizações: `npm ci --ignore-scripts`, build `npm run build:staging`, saída `dist`, Node 24 e deploy explícito do resultado validado. Automação por CI pode enviar assets depois da validação completa; trocar para a integração Git nativa do Pages exige outro projeto, conforme a [documentação oficial](https://developers.cloudflare.com/pages/get-started/direct-upload/).
 
 - Migrar o código existente, mantendo SocialHub / SocialHub Studio.
 - O usuário autorizou começar com banco vazio e reconectar as contas sociais; em 14/12 informou ter criado o Supabase independente acima.
@@ -167,7 +170,7 @@ Ainda não há uma fila durável completa por conta/plataforma, endpoint comum d
 |---|---|---|
 | GitHub | Código e revisão em branch | Original preservado; repositório vinculado ao Supabase, deploy automático desativado |
 | Supabase Free exclusivo | Auth, Postgres/RLS, Edge Functions, Realtime e Cron | Projeto `vdlqirqbwlyydpqncysd` informado pelo usuário; verificar plano/quotas e configurações antes de implantar. Franquias consultadas em 13/12: 500 MB de banco por projeto, 1 GB de Storage, 5 GB de egress e 500 mil invocações |
-| Cloudflare Pages | SPA estática | Build `npm run build:staging`, saída `dist`, Node 24; fallback e headers preparados. 500 builds/mês no Free. Dashboard exige login; nenhum domínio/deploy/Git integration configurado |
+| Cloudflare Pages | SPA estática | Homologação implantada em `socialhub-staging.pages.dev` por Direct Upload; build `npm run build:staging`, saída `dist`, Node 24. Sem integração Git automática |
 | Cloudflare R2 Standard | Opção para mídia original maior que o teto do Supabase | 10 GB-mês, 1 milhão de operações A e 10 milhões B na franquia; egress sem cobrança, excedentes e outros componentes podem custar. Não habilitado |
 
 Fontes: [Supabase billing](https://supabase.com/docs/guides/platform/billing-on-supabase), [limites Pages](https://developers.cloudflare.com/pages/platform/limits/), [R2 pricing](https://developers.cloudflare.com/r2/pricing/).
@@ -223,7 +226,7 @@ No aplicativo atual foram feitos somente ajustes pontuais: metadados SocialHub, 
 | Storage real | Bucket e políticas criados; nenhum teste de upload/download/exclusão de objeto real |
 | Cadastro/login/recuperação de senha reais | Não testados contra servidor |
 | Upload, reconexão social, cron e publicação reais | Não executados; publicação permanece bloqueada |
-| Cloudflare Pages e Git integration | Supabase vinculado ao repositório, sem deploy automático. Pages preparado; hospedagem aguarda login na Cloudflare |
+| Cloudflare Pages e Git integration | Homologação online por Direct Upload; Supabase vinculado ao repositório; automações de deploy continuam desativadas |
 | Integridade do diff | `git diff --check` sem erro na revisão local |
 
 Os testes de publicação são simulações do limite de segurança com função falsa e transporte de Auth simulado. Não comprovam a integração com YouTube/Meta/TikTok. Os testes dos handlers `generate-post` / `generate-image` executam o código real com imports Deno resolvidos localmente e nenhum provedor de IA conectado.
@@ -232,12 +235,12 @@ Os testes de publicação são simulações do limite de segurança com função
 
 1. Plano Free, migrações/funções e vínculo do repositório confirmados. Manter deploy automático desativado enquanto a main não receber as correções revisadas. Não ativar branching pago nem deixar o código antigo sobrescrever as correções.
 2. Histórico, grants, trigger e isolamento de dois usuários verificados. Ainda testar estados OAuth com usuário autenticado, retenção com mídia real e fluxos Auth/Storage completos. Não rodar `db reset` em projetos remotos ou existentes; não reaplicar migrações já registradas.
-3. URL/chave pública e retornos locais estão configurados. Após hospedar a homologação, adicionar o domínio exato ao Auth e às origens do backend. Testar confirmação e recuperação de senha; não copiar o `.env` histórico.
+3. URL/chave pública, homologação hospedada e retornos/origins exatos estão configurados. Testar cadastro, confirmação de e-mail, login válido e recuperação de senha com o usuário; não copiar o `.env` histórico.
 4. As 14 funções e flags estão implantadas; manter os bloqueios. JWT ausente/inválido, cron indevido e webhook sem assinatura foram testados remotamente. Testar usuário autenticado tentando outro proprietário e assinatura adulterada com secret de homologação quando os aplicativos sociais forem configurados.
 5. Criar/ajustar aplicativos oficiais Meta/Google/TikTok do SocialHub. Cadastrar callbacks exatos de homologação, consentimento/privacidade/domínios, permissões e eventuais revisões. Reconectar contas; não importar tokens antigos.
 6. Corrigir fila comum, múltiplas contas, idempotência, cancelamento, fusos e processamento em etapas. Validar publicação **simulada** por destino, inclusive limites, falha parcial e timeout ambíguo. Tokens ausentes devem gerar erro verificável.
 7. Após avaliação da proposta visual, repaginar os componentes existentes por fluxo e verificar responsividade/acessibilidade, estados de carregamento/erro e dados reais.
-8. Para Pages: autenticar a conta no navegador interno; instalar com `npm ci --ignore-scripts`, build `npm run build:staging`, saída `dist`, Node 24. O build atual já contém a configuração pública correta, sem placeholders. Testar headers/fallback e callback direto após refresh no domínio hospedado antes de habilitar integração automática.
+8. Homologação Pages, headers, fallback e preflight verificados no domínio hospedado. Manter deploy explícito e os bloqueios enquanto os fluxos reais de Auth/Storage e as integrações não passarem. Não ativar automação de Git antes da validação completa.
 9. Só depois de testes e autorização explícita de publicação real, decidir se habilita cron. Usar Vault para secret dedicado, `pg_cron` + `pg_net`, invocações curtas e frequência compatível com quotas. Nenhum cron automático foi preparado para ativação acidental. [Guia oficial](https://supabase.com/docs/guides/functions/schedule-functions).
 
 ## Contrato futuro com o editor (sem integração complexa)

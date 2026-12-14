@@ -31,7 +31,7 @@ O lint possui dívida técnica herdada, descrita no status. A suite Node testa l
 
 As sete migrações originais e duas migrações de segurança estão em `supabase/migrations/`. As nove e as 14 funções existentes já foram implantadas no projeto independente `vdlqirqbwlyydpqncysd`; consulte o status antes de qualquer nova aplicação. Não aplicar em outro sistema ou no projeto original. As secrets de exemplo estão em `supabase/functions/.env.example`; mantê-las exclusivamente no backend.
 
-Configuração para Cloudflare Pages: Node 24, instalação `npm ci --ignore-scripts`, build `npm run build:staging`, saída `dist`. A configuração pública está em `.env.staging`; fallback SPA e headers estão em `public/`. A hospedagem aguarda login na Cloudflare. O repositório já está vinculado ao Supabase, com deploy automático desativado.
+Homologação: [socialhub-staging.pages.dev](https://socialhub-staging.pages.dev), implantada no Cloudflare Pages por Direct Upload. Node 24, instalação `npm ci --ignore-scripts`, build `npm run build:staging`, saída `dist`. A configuração pública está em `.env.staging`; fallback SPA e headers estão em `public/`. Auth e origens do backend incluem o domínio exato. O repositório está vinculado ao Supabase; deploys automáticos continuam desativados.
 
 `SOCIALHUB_ALLOW_REAL_PUBLISH` e flags de IA devem permanecer desativados durante a migração. Não habilitar cron ou publicação enquanto as pendências da fila e os testes de integração não forem concluídos, e sem autorização explícita do usuário para publicar.
 
