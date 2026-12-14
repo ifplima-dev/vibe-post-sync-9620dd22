@@ -18,6 +18,7 @@ import {
 } from "@/components/icons/SocialIcons";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
+import { socialConnectionError } from "@/lib/socialConnectionError";
 
 type PlatformType = "meta" | "tiktok" | "youtube";
 
@@ -93,7 +94,7 @@ export function ConnectAccountDialog({ open, onOpenChange, platform }: ConnectAc
       console.error("Error getting auth URL:", err);
       toast({
         title: "Erro ao conectar",
-        description: err.message || "Não foi possível iniciar a conexão",
+        description: await socialConnectionError(err),
         variant: "destructive",
       });
       setIsLoading(false);
@@ -124,7 +125,7 @@ export function ConnectAccountDialog({ open, onOpenChange, platform }: ConnectAc
       console.error("Error getting TikTok auth URL:", err);
       toast({
         title: "Erro ao conectar",
-        description: err.message || "Não foi possível iniciar a conexão com TikTok",
+        description: await socialConnectionError(err),
         variant: "destructive",
       });
       setIsLoading(false);
@@ -154,7 +155,7 @@ export function ConnectAccountDialog({ open, onOpenChange, platform }: ConnectAc
       console.error("Error getting YouTube auth URL:", err);
       toast({
         title: "Erro ao conectar",
-        description: err.message || "Não foi possível iniciar a conexão com YouTube",
+        description: await socialConnectionError(err),
         variant: "destructive",
       });
       setIsLoading(false);

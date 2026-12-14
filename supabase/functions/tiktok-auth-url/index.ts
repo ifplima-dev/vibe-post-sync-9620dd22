@@ -1,13 +1,12 @@
 import { secureHandler } from "../_shared/security.ts";
 import { createOAuthState } from "../_shared/oauth.ts";
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-serve(secureHandler(async (req) => {
+Deno.serve(secureHandler(async (req) => {
   // Handle CORS preflight
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
@@ -15,12 +14,13 @@ serve(secureHandler(async (req) => {
 
   try {
     const { redirectUri: requestedRedirect, userId } = await req.json();
-    const { state: csrfState, redirectUri } = await createOAuthState(userId, 'tiktok', requestedRedirect);
-
     const clientKey = Deno.env.get("TIKTOK_CLIENT_KEY");
-    if (!clientKey) {
-      throw new Error("TIKTOK_CLIENT_KEY não configurado");
+    if (!clientKey || !Deno.env.get("TIKTOK_CLIENT_SECRET")) {
+      return new Response(JSON.stringify({ code: "oauth_not_configured", error: "A conexão TikTok ainda não está configurada neste ambiente." }), {
+        status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
     }
+    const { state: csrfState, redirectUri } = await createOAuthState(userId, 'tiktok', requestedRedirect);
 
     if (!redirectUri) {
       throw new Error("redirectUri é obrigatório");

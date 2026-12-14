@@ -1,11 +1,10 @@
 import { secureHandler } from "../_shared/security.ts";
 import { createOAuthState } from "../_shared/oauth.ts";
+import { META_GRAPH_VERSION } from "../_shared/meta-api.ts";
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
-
-const META_APP_ID = Deno.env.get("META_APP_ID");
 
 Deno.serve(secureHandler(async (req) => {
   if (req.method === "OPTIONS") {
@@ -14,21 +13,22 @@ Deno.serve(secureHandler(async (req) => {
 
   try {
     const { platform, redirectUri: requestedRedirect, userId } = await req.json();
-    const { state, redirectUri } = await createOAuthState(userId, platform, requestedRedirect);
-
-    if (!platform || !redirectUri) {
+    if (!['instagram', 'facebook'].includes(platform)) {
       return new Response(
-        JSON.stringify({ error: "Missing required parameters" }),
+        JSON.stringify({ error: "Plataforma Meta inválida." }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
 
-    if (!META_APP_ID) {
+    const metaAppId = Deno.env.get("META_APP_ID");
+    if (!metaAppId || !Deno.env.get("META_APP_SECRET")) {
       return new Response(
-        JSON.stringify({ error: "Meta App ID not configured" }),
-        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        JSON.stringify({ code: "oauth_not_configured", error: "A conexão Meta ainda não está configurada neste ambiente." }),
+        { status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
+
+    const { state, redirectUri } = await createOAuthState(userId, platform, requestedRedirect);
 
     // Define permissions based on platform
     let permissions: string[];
@@ -57,7 +57,7 @@ Deno.serve(secureHandler(async (req) => {
     }
 
     const scope = permissions.join(",");
-    const authUrl = `https://www.facebook.com/v19.0/dialog/oauth?client_id=${META_APP_ID}&redirect_uri=${encodeURIComponent(redirectUri)}&scope=${scope}&state=${state}&response_type=code`;
+    const authUrl = `https://www.facebook.com/${META_GRAPH_VERSION}/dialog/oauth?client_id=${metaAppId}&redirect_uri=${encodeURIComponent(redirectUri)}&scope=${scope}&state=${state}&response_type=code`;
 
     console.log("Generated auth URL for platform:", platform);
 
@@ -71,7 +71,7 @@ Deno.serve(secureHandler(async (req) => {
     console.error("Error in meta-auth-url:", error);
     return new Response(
       JSON.stringify({ error: errorMessage }),
-      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   }
 }));

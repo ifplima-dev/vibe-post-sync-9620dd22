@@ -1,4 +1,5 @@
 import { secureHandler } from "../_shared/security.ts";
+import { META_GRAPH_VERSION } from "../_shared/meta-api.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.86.1";
 
 const corsHeaders = {
@@ -88,7 +89,7 @@ async function fetchComments(postId: string, accessToken: string, platform: stri
     ? "id,text,timestamp,username,like_count,replies{id,text,timestamp,username}"
     : "id,message,created_time,from,like_count,comments{id,message,created_time,from}";
   
-  const url = `https://graph.facebook.com/v19.0/${postId}/comments?fields=${fieldsParam}&access_token=${accessToken}`;
+  const url = `https://graph.facebook.com/${META_GRAPH_VERSION}/${postId}/comments?fields=${fieldsParam}&access_token=${accessToken}`;
   
   const response = await fetch(url);
   const data = await response.json();
@@ -121,7 +122,7 @@ async function fetchComments(postId: string, accessToken: string, platform: stri
 async function replyToComment(commentId: string, message: string, accessToken: string) {
   console.log("Replying to comment:", commentId);
   
-  const url = `https://graph.facebook.com/v19.0/${commentId}/replies`;
+  const url = `https://graph.facebook.com/${META_GRAPH_VERSION}/${commentId}/replies`;
   const params = new URLSearchParams({
     message: message,
     access_token: accessToken,
@@ -145,7 +146,7 @@ async function replyToComment(commentId: string, message: string, accessToken: s
 async function hideComment(commentId: string, accessToken: string) {
   console.log("Hiding comment:", commentId);
   
-  const url = `https://graph.facebook.com/v19.0/${commentId}`;
+  const url = `https://graph.facebook.com/${META_GRAPH_VERSION}/${commentId}`;
   const params = new URLSearchParams({
     is_hidden: "true",
     access_token: accessToken,
@@ -169,7 +170,7 @@ async function hideComment(commentId: string, accessToken: string) {
 async function deleteComment(commentId: string, accessToken: string) {
   console.log("Deleting comment:", commentId);
   
-  const url = `https://graph.facebook.com/v19.0/${commentId}?access_token=${accessToken}`;
+  const url = `https://graph.facebook.com/${META_GRAPH_VERSION}/${commentId}?access_token=${accessToken}`;
 
   const response = await fetch(url, {
     method: "DELETE",

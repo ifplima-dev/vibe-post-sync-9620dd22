@@ -66,7 +66,13 @@ Evidências e artefatos de implantação: `C:\Users\Ifplima\.codex\visualization
 
 ### Preparação do cadastro e da reconexão social
 
-O usuário autorizou o teste de cadastro/confirmação por e-mail e escolheu usar o endereço administrativo já elegível ao envio padrão. SMTP próprio está desativado. O envio padrão só atende membros da equipe e tem limite reduzido; para atender outros destinatários será necessário SMTP próprio, conforme a [documentação do Supabase](https://supabase.com/docs/guides/auth/auth-smtp). Não foram alteradas a equipe, a confirmação obrigatória ou as proteções para contornar esse limite. A entrega e a confirmação do e-mail ainda não foram testadas; o cadastro aguarda a definição da senha pelo usuário.
+O usuário concluiu pessoalmente o cadastro, a confirmação por e-mail e o login em 14/12. O painel Auth confirmou os três eventos; uma consulta somente de leitura confirmou um perfil, quatro linhas de contas (Facebook, Instagram, TikTok e YouTube) e zero conexões ativas. A senha e o link de confirmação não foram acessados. SMTP próprio está desativado. O envio padrão só atende membros da equipe e tem limite reduzido; para atender outros destinatários será necessário SMTP próprio, conforme a [documentação do Supabase](https://supabase.com/docs/guides/auth/auth-smtp). Não foram alteradas a equipe, a confirmação obrigatória ou as proteções para contornar esse limite. Recuperação de senha ainda não foi testada.
+
+Cinco funções atualizadas pelo painel em 14/12: `meta-auth-url`, `meta-oauth`, `meta-comments`, `youtube-auth-url` e `tiktok-auth-url`. As três entradas OAuth agora recusam configuração incompleta com 503/`oauth_not_configured` antes de persistir state; o frontend explica a pendência. OAuth e comentários Meta usam `v25.0`; os publicadores antigos continuam bloqueados e ainda precisam de revisão de versão. Autenticação própria e `verify_jwt=false` preservados. Bundles e hashes estão em `oauth-update-manifest.json`, separados da implantação anterior. O primeiro envio de `meta-auth-url` falhou por rede; a repetição foi salva e a fonte foi conferida novamente no editor.
+
+O perfil deixa de anunciar TikTok/YouTube como indisponíveis para conexão e remove a afirmação antiga de IA integrada/fallback pago. A opção de IA está desativada pela configuração do ambiente e o padrão de novas preferências é desligado. Nenhuma preferência existente foi regravada automaticamente. Publicações e IA permanecem bloqueadas.
+
+O usuário indicou o candidato Meta `3819208201543029`, mas sua titularidade/nome ainda não foram confirmados: o portal exige login no navegador interno. Corrigiu também a informação anterior: não existe projeto Google do SocialHub. A tentativa de criação abriu `Aumentar limite do projeto`: a conta Google atingiu a cota de projetos. Não foi criado projeto, excluído recurso alheio, contratado serviço ou enviado pedido de aumento em nome do usuário. TikTok também aguarda criação do aplicativo.
 
 Valores de homologação conferidos no código e no ambiente:
 
@@ -77,8 +83,8 @@ Valores de homologação conferidos no código e no ambiente:
 
 | Rede | Preparação necessária no aplicativo oficial | Configuração somente no backend | Estado atual |
 |---|---|---|---|
-| YouTube | OAuth Client Web, YouTube Data API v3, callback exato acima, conta/canal de teste e consentimento adequados aos escopos solicitados | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Ausentes. Código solicita `youtube.upload`, `youtube.readonly` e `userinfo.profile`; não houve consentimento ou conexão real |
-| Facebook / Instagram | Aplicativo Meta próprio com Facebook Login, callback exato; Instagram profissional vinculado a Página e usuário com acesso à Página | `META_APP_ID`, `META_APP_SECRET`; para webhook, `META_WEBHOOK_VERIFY_TOKEN` | Ausentes. OAuth/comentários ainda contêm `v19.0`, encerrada em 21/05/2026; corrigir e testar antes da reconexão. Publicadores usam `v21.0`, que expira em 21/01/2027; não liberar produção sem revisar a versão |
+| YouTube | Projeto exclusivo SocialHub, OAuth Client Web, YouTube Data API v3, callback exato acima, conta/canal de teste e consentimento adequados aos escopos solicitados | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Ausentes; criação bloqueada pela cota de projetos da conta. Código solicita `youtube.upload`, `youtube.readonly` e `userinfo.profile`; não houve consentimento ou conexão real |
+| Facebook / Instagram | Confirmar candidato `3819208201543029` após login; Facebook Login, callback exato; Instagram profissional vinculado a Página e usuário com acesso à Página | `META_APP_ID`, `META_APP_SECRET`; para webhook, `META_WEBHOOK_VERIFY_TOKEN` | Credenciais ausentes. OAuth/comentários atualizados para `v25.0`; contrato real ainda não testado. Publicadores usam `v21.0`, que expira em 21/01/2027; não liberar produção sem revisar a versão |
 | TikTok | Aplicativo e Login Kit Web, callback HTTPS exato e usuário de sandbox autorizado; aprovações separadas para escopos de conteúdo | `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` | Ausentes. Conexão não testada e `tiktok-publish` continua inexistente; manter o impedimento de publicação documentado |
 
 As seis credenciais de aplicativos sociais não estão cadastradas nas secrets do projeto; somente as flags de bloqueio e origins foram configuradas. Nenhuma conta foi reconectada, permissão de provedor concedida, token importado ou publicação executada. As credenciais devem ser preenchidas diretamente no backend quando os aplicativos oficiais estiverem identificados, sem trânsito pelo chat.
@@ -236,7 +242,7 @@ No aplicativo atual foram feitos somente ajustes pontuais: metadados SocialHub, 
 |---|---|
 | `npm ci --ignore-scripts --no-audit --no-fund` | Concluído; nenhum script de instalação executado |
 | `npm run typecheck` | Passou para frontend e configuração Vite |
-| `npm test` | 14 testes passaram: auth/dono/cron, bloqueios, assinatura, URLs de mídia, redirects, state OAuth com consumo/expiração e handlers de IA sem provedor |
+| `npm test` | 30 testes passaram: auth/dono/cron, bloqueios, assinatura, mídia, redirects/state, IA sem provedor e entradas OAuth reais com transporte simulado; configuração incompleta não cria state, segredo não aparece na URL, parâmetros/host/versão conferidos |
 | Sintaxe das fontes Edge via compilador TS | 16 fontes verificadas, zero erros sintáticos; não equivale a `deno check` ou implantação |
 | `npm run build` | Passou com Vite 5.4.21; warning de chunk principal ~875 KB, otimização pendente |
 | `npm run lint` | Estado final e base original: 24 erros / 12 warnings, sem aumento; base medida em 115 arquivos de HEAD sem alterá-lo. São principalmente `any`, interfaces vazias, import require e warnings de hooks/Fast Refresh |
@@ -245,7 +251,7 @@ No aplicativo atual foram feitos somente ajustes pontuais: metadados SocialHub, 
 | Migrações e RLS reais | Nove versões aplicadas; isolamento de dois usuários, trigger e privilégios testados em transação com rollback |
 | Edge Functions remotas | 14 implantadas; 28 testes negativos passaram. Fluxos autenticados/provedores ainda não testados |
 | Storage real | Bucket e políticas criados; nenhum teste de upload/download/exclusão de objeto real |
-| Cadastro/login/recuperação de senha reais | Não testados contra servidor |
+| Cadastro/login/recuperação de senha reais | Cadastro, confirmação e login confirmados no painel/banco e sessão do app; recuperação pendente |
 | Upload, reconexão social, cron e publicação reais | Não executados; publicação permanece bloqueada |
 | Cloudflare Pages e Git integration | Homologação online por Direct Upload; Supabase vinculado ao repositório; automações de deploy continuam desativadas |
 | Integridade do diff | `git diff --check` sem erro na revisão local |
@@ -256,7 +262,7 @@ Os testes de publicação são simulações do limite de segurança com função
 
 1. Plano Free, migrações/funções e vínculo do repositório confirmados. Manter deploy automático desativado enquanto a main não receber as correções revisadas. Não ativar branching pago nem deixar o código antigo sobrescrever as correções.
 2. Histórico, grants, trigger e isolamento de dois usuários verificados. Ainda testar estados OAuth com usuário autenticado, retenção com mídia real e fluxos Auth/Storage completos. Não rodar `db reset` em projetos remotos ou existentes; não reaplicar migrações já registradas.
-3. URL/chave pública, homologação hospedada e retornos/origins exatos estão configurados. Testar cadastro, confirmação de e-mail, login válido e recuperação de senha com o usuário; não copiar o `.env` histórico.
+3. URL/chave pública, homologação hospedada e retornos/origins exatos estão configurados. Cadastro, confirmação e login válidos concluídos; testar recuperação de senha quando necessário; não copiar o `.env` histórico.
 4. As 14 funções e flags estão implantadas; manter os bloqueios. JWT ausente/inválido, cron indevido e webhook sem assinatura foram testados remotamente. Testar usuário autenticado tentando outro proprietário e assinatura adulterada com secret de homologação quando os aplicativos sociais forem configurados.
 5. Criar/ajustar aplicativos oficiais Meta/Google/TikTok do SocialHub. Cadastrar callbacks exatos de homologação, consentimento/privacidade/domínios, permissões e eventuais revisões. Reconectar contas; não importar tokens antigos.
 6. Corrigir fila comum, múltiplas contas, idempotência, cancelamento, fusos e processamento em etapas. Validar publicação **simulada** por destino, inclusive limites, falha parcial e timeout ambíguo. Tokens ausentes devem gerar erro verificável.

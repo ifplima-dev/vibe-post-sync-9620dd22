@@ -1,6 +1,5 @@
 import { secureHandler } from "../_shared/security.ts";
 import { createOAuthState } from "../_shared/oauth.ts";
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -8,17 +7,20 @@ const corsHeaders = {
 };
 
 
-serve(secureHandler(async (req) => {
+Deno.serve(secureHandler(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
 
   try {
     const { redirectUri: requestedRedirect, userId } = await req.json();
-    const { state, redirectUri } = await createOAuthState(userId, 'youtube', requestedRedirect);
-
     const clientId = Deno.env.get("GOOGLE_CLIENT_ID");
-    if (!clientId) throw new Error("GOOGLE_CLIENT_ID não configurado");
+    if (!clientId || !Deno.env.get("GOOGLE_CLIENT_SECRET")) {
+      return new Response(JSON.stringify({ code: "oauth_not_configured", error: "A conexão YouTube ainda não está configurada neste ambiente." }), {
+        status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    const { state, redirectUri } = await createOAuthState(userId, 'youtube', requestedRedirect);
 
     // YouTube scopes - upload videos and read basic channel info
     const scopes = [

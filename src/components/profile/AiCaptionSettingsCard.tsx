@@ -29,6 +29,8 @@ const LENGTHS: { key: CaptionLength; label: string }[] = [
   { key: "longa", label: "Longa" },
 ];
 
+const aiAvailable = import.meta.env.VITE_SOCIALHUB_AI_ENABLED === "true";
+
 export function AiCaptionSettingsCard() {
   const { data, isLoading } = useAiCaptionSettings();
   const { mutateAsync, isPending } = useUpdateAiCaptionSettings();
@@ -41,7 +43,7 @@ export function AiCaptionSettingsCard() {
 
   const save = async () => {
     try {
-      await mutateAsync(form);
+      await mutateAsync({ ...form, enabled: aiAvailable && form.enabled });
       toast({
         title: "Configuração salva",
         description: "As legendas serão geradas com essas preferências.",
@@ -57,7 +59,7 @@ export function AiCaptionSettingsCard() {
 
   return (
     <section>
-      <h2 className="text-lg font-semibold text-foreground mb-3">Legendas com IA (GPT)</h2>
+      <h2 className="text-lg font-semibold text-foreground mb-3">Preferências de legendas</h2>
 
       <div className="card-elevated p-4 space-y-5">
         {isLoading ? (
@@ -70,22 +72,24 @@ export function AiCaptionSettingsCard() {
               <div className="flex items-start gap-3">
                 <Sparkles className="w-5 h-5 text-primary mt-0.5" />
                 <div>
-                  <p className="text-sm font-medium text-foreground">Gerar legendas com GPT</p>
+                  <p className="text-sm font-medium text-foreground">Usar IA para legendas</p>
                   <p className="text-xs text-muted-foreground">
                     Quando desligado, o gerador cria legendas simples sem IA.
                   </p>
                 </div>
               </div>
               <Switch
-                checked={form.enabled}
+                aria-label="Usar IA para legendas"
+                checked={aiAvailable && form.enabled}
+                disabled={!aiAvailable}
                 onCheckedChange={(enabled) => setForm((f) => ({ ...f, enabled }))}
               />
             </div>
 
             <p className="text-xs text-muted-foreground rounded-lg bg-muted/40 p-3 leading-relaxed">
-              A chave da API fica guardada com segurança no servidor — não é preciso digitá-la aqui.
-              O app usa a IA integrada e, se os créditos acabarem, cai automaticamente na sua chave
-              da OpenAI configurada nos segredos do projeto.
+              {aiAvailable
+                ? "A IA é opcional. Não há troca automática de provedor."
+                : "A geração com IA está desativada nesta homologação. Rascunhos simples continuam disponíveis, sem consumo de créditos."}
             </p>
 
 

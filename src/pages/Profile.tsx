@@ -173,7 +173,6 @@ export default function Profile() {
                 const connectedAccount = accounts?.find(
                   (a) => a.platform === platform && a.is_connected
                 );
-                const isComingSoon = platform === "tiktok" || platform === "youtube";
                 const platformNames: Record<string, string> = {
                   instagram: "Instagram",
                   facebook: "Facebook",
@@ -194,9 +193,7 @@ export default function Profile() {
                       <p className="text-xs text-muted-foreground">
                         {connectedAccount 
                           ? "Conectado" 
-                          : isComingSoon 
-                            ? "Em breve" 
-                            : "Não conectado"}
+                          : "Não conectado"}
                       </p>
                     </div>
                     <Button

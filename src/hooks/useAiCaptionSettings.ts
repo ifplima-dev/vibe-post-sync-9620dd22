@@ -16,7 +16,7 @@ export interface AiCaptionSettings {
 }
 
 export const defaultAiCaptionSettings: AiCaptionSettings = {
-  enabled: true,
+  enabled: false,
   tone: "descontraido",
   caption_length: "media",
   use_emoji: true,

@@ -1,5 +1,6 @@
 import { secureHandler } from "../_shared/security.ts";
 import { consumeOAuthState } from "../_shared/oauth.ts";
+import { META_GRAPH_VERSION } from "../_shared/meta-api.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.86.1";
 
 const corsHeaders = {
@@ -19,6 +20,16 @@ Deno.serve(secureHandler(async (req) => {
 
   try {
     const { code, redirectUri: requestedRedirect, userId, platform, state } = await req.json();
+    if (!code || !userId || !['instagram', 'facebook'].includes(platform)) {
+      return new Response(JSON.stringify({ error: "Parâmetros de callback inválidos." }), {
+        status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    if (!META_APP_ID || !META_APP_SECRET) {
+      return new Response(JSON.stringify({ code: "oauth_not_configured", error: "A conexão Meta ainda não está configurada neste ambiente." }), {
+        status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
     const redirectUri = await consumeOAuthState(userId, platform, requestedRedirect, state);
 
     console.log("Meta OAuth callback received:", { platform, userId });
@@ -31,7 +42,7 @@ Deno.serve(secureHandler(async (req) => {
     }
 
     // Step 1: Exchange code for short-lived access token
-    const tokenUrl = `https://graph.facebook.com/v19.0/oauth/access_token?client_id=${META_APP_ID}&redirect_uri=${encodeURIComponent(redirectUri)}&client_secret=${META_APP_SECRET}&code=${code}`;
+    const tokenUrl = `https://graph.facebook.com/${META_GRAPH_VERSION}/oauth/access_token?client_id=${META_APP_ID}&redirect_uri=${encodeURIComponent(redirectUri)}&client_secret=${META_APP_SECRET}&code=${code}`;
     
     console.log("Exchanging code for access token...");
     const tokenResponse = await fetch(tokenUrl);
@@ -49,7 +60,7 @@ Deno.serve(secureHandler(async (req) => {
     console.log("Got short-lived token");
 
     // Step 2: Exchange for long-lived token (60 days)
-    const longLivedUrl = `https://graph.facebook.com/v19.0/oauth/access_token?grant_type=fb_exchange_token&client_id=${META_APP_ID}&client_secret=${META_APP_SECRET}&fb_exchange_token=${shortLivedToken}`;
+    const longLivedUrl = `https://graph.facebook.com/${META_GRAPH_VERSION}/oauth/access_token?grant_type=fb_exchange_token&client_id=${META_APP_ID}&client_secret=${META_APP_SECRET}&fb_exchange_token=${shortLivedToken}`;
     
     console.log("Exchanging for long-lived token...");
     const longLivedResponse = await fetch(longLivedUrl);
@@ -69,7 +80,7 @@ Deno.serve(secureHandler(async (req) => {
     console.log("Got long-lived token, expires at:", tokenExpiresAt);
 
     // Step 3: Get user's Facebook pages
-    const pagesUrl = `https://graph.facebook.com/v19.0/me/accounts?access_token=${longLivedToken}`;
+    const pagesUrl = `https://graph.facebook.com/${META_GRAPH_VERSION}/me/accounts?access_token=${longLivedToken}`;
     console.log("Getting user pages...");
     const pagesResponse = await fetch(pagesUrl);
     const pagesData = await pagesResponse.json();
@@ -101,7 +112,7 @@ Deno.serve(secureHandler(async (req) => {
     let instagramUsername = null;
 
     if (platform === "instagram") {
-      const igUrl = `https://graph.facebook.com/v19.0/${pageId}?fields=instagram_business_account&access_token=${pageAccessToken}`;
+      const igUrl = `https://graph.facebook.com/${META_GRAPH_VERSION}/${pageId}?fields=instagram_business_account&access_token=${pageAccessToken}`;
       console.log("Getting Instagram business account...");
       const igResponse = await fetch(igUrl);
       const igData = await igResponse.json();
@@ -110,7 +121,7 @@ Deno.serve(secureHandler(async (req) => {
         instagramAccountId = igData.instagram_business_account.id;
         
         // Get Instagram username
-        const igUserUrl = `https://graph.facebook.com/v19.0/${instagramAccountId}?fields=username&access_token=${pageAccessToken}`;
+        const igUserUrl = `https://graph.facebook.com/${META_GRAPH_VERSION}/${instagramAccountId}?fields=username&access_token=${pageAccessToken}`;
         const igUserResponse = await fetch(igUserUrl);
         const igUserData = await igUserResponse.json();
         instagramUsername = igUserData.username;
