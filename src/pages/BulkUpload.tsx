@@ -9,6 +9,7 @@ import { useBulkUpload } from "@/hooks/useBulkUpload";
 import { VideoQueueItem } from "@/components/bulk-upload/VideoQueueItem";
 import { BulkUploadProgress } from "@/components/bulk-upload/BulkUploadProgress";
 import { cn } from "@/lib/utils";
+import { REAL_PUBLISH_ENABLED, PUBLICATION_BLOCKED_MESSAGE } from "@/lib/publishing";
 
 export default function BulkUpload() {
   const { toast } = useToast();
@@ -137,6 +138,10 @@ export default function BulkUpload() {
   };
 
   const handleConfirm = async () => {
+    if (!REAL_PUBLISH_ENABLED && queue.some(item => item.scheduleMode === "immediate")) {
+      toast({ title: "Publicação bloqueada", description: PUBLICATION_BLOCKED_MESSAGE });
+      return;
+    }
     if (!validateQueue()) return;
 
     const result = await processQueue();
@@ -301,7 +306,7 @@ export default function BulkUpload() {
                 onClick={handleConfirm}
                 className="w-full"
                 size="lg"
-                disabled={!allConfigured}
+                disabled={!allConfigured || (!REAL_PUBLISH_ENABLED && immediateCount > 0)}
               >
                 <CheckCircle className="w-4 h-4 mr-2" />
                 Confirmar {queue.length} publicaç{queue.length > 1 ? "ões" : "ão"}

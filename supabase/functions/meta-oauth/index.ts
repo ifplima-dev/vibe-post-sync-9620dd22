@@ -1,4 +1,6 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { secureHandler } from "../_shared/security.ts";
+import { consumeOAuthState } from "../_shared/oauth.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.86.1";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -10,13 +12,14 @@ const META_APP_SECRET = Deno.env.get("META_APP_SECRET");
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL");
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 
-Deno.serve(async (req) => {
+Deno.serve(secureHandler(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
 
   try {
-    const { code, redirectUri, userId, platform } = await req.json();
+    const { code, redirectUri: requestedRedirect, userId, platform, state } = await req.json();
+    const redirectUri = await consumeOAuthState(userId, platform, requestedRedirect, state);
 
     console.log("Meta OAuth callback received:", { platform, userId });
 
@@ -169,4 +172,4 @@ Deno.serve(async (req) => {
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   }
-});
+}));

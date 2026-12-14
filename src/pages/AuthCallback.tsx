@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Loader2, CheckCircle, XCircle, Copy, ExternalLink } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -75,7 +75,7 @@ function diagnose(params: {
     return {
       title: "Credenciais Google ausentes",
       hint: "As secrets GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET não estão configuradas no backend.",
-      fix: "Configure as secrets no painel de Lovable Cloud.",
+      fix: "Configure as secrets nas Edge Functions do Supabase independente.",
     };
   }
 
@@ -96,7 +96,8 @@ export default function AuthCallback() {
   const [diagnosis, setDiagnosis] = useState<Diagnosis | null>(null);
   const [platform, setPlatform] = useState<string>("");
 
-  const origin = "https://vibe-post-sync.lovable.app";
+  const started = useRef(false);
+  const origin = window.location.origin;
   const redirectUri = `${origin}/auth/callback`;
 
   const copy = (text: string, label: string) => {
@@ -112,8 +113,7 @@ export default function AuthCallback() {
 
     // Detect platform early
     let detected = state || "";
-    if (detected.startsWith("tiktok_")) detected = "tiktok";
-    else if (detected.startsWith("youtube_")) detected = "youtube";
+    detected = detected.split('_')[0];
     setPlatform(detected);
 
     if (oauthError) {
@@ -134,17 +134,27 @@ export default function AuthCallback() {
       return;
     }
 
-    handleOAuthCallback(code, detected);
+    if (started.current) return;
+    const expected = sessionStorage.getItem(`${detected}_oauth_state`);
+    if (!['instagram', 'facebook', 'tiktok', 'youtube'].includes(detected) || !expected || state !== expected) {
+      setStatus('error');
+      setMessage('State OAuth inválido. Inicie a conexão novamente neste navegador.');
+      return;
+    }
+    started.current = true;
+    sessionStorage.removeItem(`${detected}_oauth_state`);
+    window.history.replaceState(null, '', '/auth/callback');
+    handleOAuthCallback(code, detected, state);
   }, [searchParams, user]);
 
-  const handleOAuthCallback = async (code: string, plat: string) => {
+  const handleOAuthCallback = async (code: string, plat: string, state: string) => {
     try {
       let functionName = "meta-oauth";
       if (plat === "tiktok") functionName = "tiktok-oauth";
       else if (plat === "youtube") functionName = "youtube-oauth";
 
       const { data, error } = await supabase.functions.invoke(functionName, {
-        body: { code, redirectUri, userId: user?.id, platform: plat },
+        body: { code, state, redirectUri, userId: user?.id, platform: plat },
       });
 
       if (error) throw error;

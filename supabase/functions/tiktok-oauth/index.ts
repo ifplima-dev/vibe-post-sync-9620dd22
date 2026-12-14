@@ -1,19 +1,22 @@
+import { secureHandler } from "../_shared/security.ts";
+import { consumeOAuthState } from "../_shared/oauth.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.86.1";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-serve(async (req) => {
+serve(secureHandler(async (req) => {
   // Handle CORS preflight
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
 
   try {
-    const { code, redirectUri, userId } = await req.json();
+    const { code, redirectUri: requestedRedirect, userId, state } = await req.json();
+    const redirectUri = await consumeOAuthState(userId, 'tiktok', requestedRedirect, state);
 
     console.log("TikTok OAuth callback received for user:", userId);
 
@@ -144,4 +147,4 @@ serve(async (req) => {
       }
     );
   }
-});
+}));

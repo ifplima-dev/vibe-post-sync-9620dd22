@@ -84,6 +84,7 @@ export function ConnectAccountDialog({ open, onOpenChange, platform }: ConnectAc
       if (error) throw error;
 
       if (data.authUrl) {
+        sessionStorage.setItem(`${platform}_oauth_state`, data.state);
         window.location.href = data.authUrl;
       } else {
         throw new Error("URL de autenticação não retornada");
@@ -133,7 +134,7 @@ export function ConnectAccountDialog({ open, onOpenChange, platform }: ConnectAc
   const handleYouTubeConnect = async () => {
     setIsLoading(true);
     try {
-      const redirectUri = "https://vibe-post-sync.lovable.app/auth/callback";
+      const redirectUri = `${window.location.origin}/auth/callback`;
 
       const { data, error } = await supabase.functions.invoke("youtube-auth-url", {
         body: { redirectUri },

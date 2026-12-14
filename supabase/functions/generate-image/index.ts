@@ -1,5 +1,5 @@
-import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
-import { z } from "npm:zod@3";
+import { secureHandler, corsHeaders } from "../_shared/security.ts";
+import { z } from "npm:zod@3.25.76";
 
 const BodySchema = z.object({
   prompt: z.string().min(3).max(2000),
@@ -7,7 +7,7 @@ const BodySchema = z.object({
   quality: z.enum(["low", "medium", "high"]).default("low"),
 });
 
-Deno.serve(async (req) => {
+Deno.serve(secureHandler(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
@@ -32,60 +32,21 @@ Deno.serve(async (req) => {
     }
     const { prompt, size, quality } = parsed.data;
 
-    const lovableKey = Deno.env.get("LOVABLE_API_KEY");
-    const openaiKey = Deno.env.get("OPENAI_API_KEY");
-
-    if (!lovableKey && !openaiKey) {
-      return json({ error: "Nenhuma chave de IA configurada no backend." }, 500);
+    const apiKey = Deno.env.get("AI_API_KEY");
+    const model = Deno.env.get("AI_IMAGE_MODEL");
+    if (Deno.env.get("SOCIALHUB_IMAGE_AI_ENABLED") !== "true" || !apiKey || !model) {
+      return json({ error: "Geração de imagens desativada. Upload e publicação manual independem de IA." }, 503);
     }
-
-    const callGateway = () =>
-      fetch("https://ai.gateway.lovable.dev/v1/images/generations", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${lovableKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: "openai/gpt-image-2",
-          prompt,
-          size,
-          quality,
-          n: 1,
-        }),
-      });
-
-    const callOpenAI = () =>
-      fetch("https://api.openai.com/v1/images/generations", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${openaiKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: "gpt-image-2",
-          prompt,
-          size,
-          quality,
-          n: 1,
-        }),
-      });
-
-    let provider = "lovable";
-    let response: Response | null = null;
-
-    if (lovableKey) {
-      response = await callGateway();
-      if (!response.ok && openaiKey && [401, 402, 403, 429, 500, 502, 503].includes(response.status)) {
-        const gatewayText = await response.text().catch(() => "");
-        console.error("Gateway de imagem falhou, usando OPENAI_API_KEY", response.status, gatewayText);
-        response = await callOpenAI();
-        provider = "openai";
-      }
-    } else {
-      response = await callOpenAI();
-      provider = "openai";
+    const base = new URL(Deno.env.get("AI_BASE_URL") || "https://api.openai.com/v1");
+    if (base.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(base.hostname)) {
+      return json({ error: "Endpoint de IA inválido." }, 503);
     }
+    const provider = "configured-provider";
+    const response = await fetch(`${base.href.replace(/\/$/, '')}/images/generations`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model, prompt, size, quality, n: 1 }),
+    });
 
     if (!response.ok) {
       const errorText = await response.text().catch(() => "");
@@ -99,10 +60,10 @@ Deno.serve(async (req) => {
       } catch { /* mantém mensagem genérica */ }
 
       if (response.status === 402) {
-        message = "Créditos de IA esgotados. Adicione créditos ou configure sua chave da OpenAI.";
+        message = "Provedor de imagem sem cota. A publicação manual continua disponível.";
       }
       if (response.status === 403) {
-        message = "Uso de IA bloqueado no workspace.";
+        message = "Acesso ao provedor de imagem recusado.";
       }
 
       return json({ error: message }, response.status === 429 ? 429 : 502);
@@ -120,4 +81,4 @@ Deno.serve(async (req) => {
     console.error("generate-image error:", message);
     return json({ error: message }, 500);
   }
-});
+}));

@@ -77,7 +77,7 @@ export default function Auth() {
         navigate("/");
       }
     } else {
-      const { error } = await signUp(email, password, displayName);
+      const { error, needsEmailConfirmation } = await signUp(email, password, displayName);
       if (error) {
         toast({
           title: "Erro ao criar conta",
@@ -88,10 +88,17 @@ export default function Auth() {
         });
       } else {
         toast({
-          title: "Conta criada! 🎉",
-          description: "Você já pode começar a usar o app.",
+          title: needsEmailConfirmation ? "Confira seu e-mail" : "Conta criada!",
+          description: needsEmailConfirmation
+            ? "Se o cadastro puder ser concluído, você receberá um link para confirmar seu e-mail antes de entrar."
+            : "Você já pode começar a usar o app.",
         });
-        navigate("/");
+        if (needsEmailConfirmation) {
+          setIsLogin(true);
+          setPassword("");
+        } else {
+          navigate("/");
+        }
       }
     }
 

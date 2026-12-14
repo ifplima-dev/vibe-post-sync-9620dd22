@@ -17,6 +17,7 @@ import Auth from "./pages/Auth";
 import AuthCallback from "./pages/AuthCallback";
 import YouTubeTest from "./pages/YouTubeTest";
 import NotFound from "./pages/NotFound";
+import { REAL_PUBLISH_ENABLED } from "@/lib/publishing";
 
 const queryClient = new QueryClient();
 
@@ -28,6 +29,11 @@ const App = () => (
           <Toaster />
           <Sonner />
           <BrowserRouter>
+            {!REAL_PUBLISH_ENABLED && (
+              <div role="status" className="sticky top-0 z-50 border-b border-primary/20 bg-background px-4 py-2 text-center text-sm text-muted-foreground">
+                Homologação — publicações reais bloqueadas.
+              </div>
+            )}
             <Routes>
               <Route path="/auth" element={<Auth />} />
               <Route

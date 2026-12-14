@@ -1,40 +1,42 @@
-# SocialMidia
+# SocialHub
 
-Quero criar um aplicativo pessoal para postar meus vídeos nas redes sociais.  
-O app deve ter as seguintes funcionalidades:
+Central de produção e gerenciamento social em React, Vite e TypeScript, em preparação para infraestrutura independente. O código existente foi preservado e evoluído em branch separada.
 
-- Interface simples e moderna, com design minimalista e intuitivo.  
-- Upload rápido de vídeos diretamente do celular.  
-- Opção de cortar, ajustar e adicionar título/descrição antes de postar.  
-- Integração com principais redes sociais (Instagram, TikTok, YouTube e Facebook).  
-- Painel para acompanhar engajamento (curtidas, comentários, visualizações).  
-- Notificações para lembrar de postar novos vídeos e acompanhar interações.  
-- Área de perfil personalizada, onde eu possa organizar meus vídeos postados.  
+Consulte [MIGRATION_STATUS.md](MIGRATION_STATUS.md) para auditoria, limitações, decisões de banco vazio/reconexão e próximos passos. O ambiente ainda não está pronto para produção; publicações reais ficam bloqueadas por padrão.
 
-Estilo visual: cores vibrantes, ícones modernos e navegação fluida.  
-Objetivo: facilitar a publicação e gestão dos meus vídeos em várias redes sociais a partir de um único app.
+## Desenvolvimento
 
-Conceito MVP
+Requer Node 24 e npm. Use somente um Supabase independente do SocialHub, inicialmente de homologação.
 
-This project was built with [Lovable](https://lovable.dev).
-
-**Live app**: https://vibe-post-sync.lovable.app
-
-## Build with Lovable
-
-Continue developing this project in the [Lovable editor](https://lovable.dev/projects/73b58684-8cff-4ac7-a08d-8b96d3358bec).
-
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: every change made in Lovable is committed straight to this repository.
-- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
-
-## Development
-
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
-
-```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
+```powershell
+npm ci --ignore-scripts
+Copy-Item .env.example .env.local
+# Preencher .env.local SOMENTE com URL e chave pública do Supabase de homologação.
 npm run dev
 ```
+
+Nunca coloque `service_role`, tokens sociais ou chaves de IA em variáveis `VITE_*`. O projeto remoto independente já recebeu o banco e as funções. Este checkout usa sua configuração pública em `.env.local`; `.env.staging` permite builds reproduzíveis de homologação, sem segredos. Docker/Supabase CLI não foram instalados.
+
+```powershell
+npm run typecheck
+npm test
+npm run lint
+npm run build
+npm run build:staging
+```
+
+O lint possui dívida técnica herdada, descrita no status. A suite Node testa limites de segurança e handlers com transportes simulados; não faz publicação real.
+
+## Backend e hospedagem
+
+As sete migrações originais e duas migrações de segurança estão em `supabase/migrations/`. As nove e as 14 funções existentes já foram implantadas no projeto independente `vdlqirqbwlyydpqncysd`; consulte o status antes de qualquer nova aplicação. Não aplicar em outro sistema ou no projeto original. As secrets de exemplo estão em `supabase/functions/.env.example`; mantê-las exclusivamente no backend.
+
+Configuração para Cloudflare Pages: Node 24, instalação `npm ci --ignore-scripts`, build `npm run build:staging`, saída `dist`. A configuração pública está em `.env.staging`; fallback SPA e headers estão em `public/`. A hospedagem aguarda login na Cloudflare. O repositório já está vinculado ao Supabase, com deploy automático desativado.
+
+`SOCIALHUB_ALLOW_REAL_PUBLISH` e flags de IA devem permanecer desativados durante a migração. Não habilitar cron ou publicação enquanto as pendências da fila e os testes de integração não forem concluídos, e sem autorização explícita do usuário para publicar.
+
+## Proposta visual
+
+Abra [design/socialhub-studio.html](design/socialhub-studio.html) diretamente no navegador. É uma proposta navegável separada da aplicação, sem APIs, uploads ou métricas fictícias. A repaginação completa aguarda sua avaliação.
+
+O projeto original e seus documentos históricos permanecem preservados no Git. Esta branch não exige editor, sessão, plugins ou AI Gateway do Lovable.

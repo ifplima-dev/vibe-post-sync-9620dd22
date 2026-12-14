@@ -132,7 +132,7 @@ export default function Analytics() {
         {/* Top Performing Videos */}
         <section>
           <h2 className="text-lg font-semibold text-foreground mb-3">
-            Top Vídeos
+            Vídeos recentes
           </h2>
           {videos && videos.length > 0 ? (
             <div className="space-y-3">
@@ -142,7 +142,7 @@ export default function Analytics() {
                   className="card-elevated p-4 flex items-center gap-4"
                 >
                   <div className="w-10 h-10 rounded-xl bg-primary/20 flex items-center justify-center font-bold text-primary">
-                    #{index + 1}
+                    <Video className="w-4 h-4" />
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="font-medium text-foreground truncate">

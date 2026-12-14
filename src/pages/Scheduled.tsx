@@ -8,6 +8,7 @@ import { useScheduledPosts, useUpdateScheduledPost, useDeleteScheduledPost } fro
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
+import { REAL_PUBLISH_ENABLED, PUBLICATION_BLOCKED_MESSAGE } from "@/lib/publishing";
 
 type FilterStatus = "all" | "scheduled" | "published" | "failed";
 
@@ -30,6 +31,10 @@ export default function Scheduled() {
   const pendingCount = posts?.filter((p) => p.status === "scheduled").length || 0;
 
   const handlePublishNow = async (id: string) => {
+    if (!REAL_PUBLISH_ENABLED) {
+      toast({ title: "Publicação bloqueada", description: PUBLICATION_BLOCKED_MESSAGE });
+      return;
+    }
     const post = posts?.find((p) => p.id === id);
     if (!post || !user) return;
 

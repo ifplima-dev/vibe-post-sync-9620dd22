@@ -182,7 +182,7 @@ export default function Generate() {
         toast({ title: "Modo simples", description: data.notice });
       }
 
-      await generateImage(data.imagePrompt);
+      if (data.imageGenerationAvailable) await generateImage(data.imagePrompt);
     } catch (error) {
       toast({
         title: "Não foi possível gerar",

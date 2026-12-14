@@ -1,4 +1,4 @@
-project_id = "czzuabqrtrostojxsxwb"
+project_id = "socialhub-local"
 
 [functions.meta-auth-url]
 verify_jwt = false
@@ -34,4 +34,11 @@ verify_jwt = false
 verify_jwt = false
 
 [functions.youtube-publish]
+verify_jwt = false
+
+# JWT is verified by _shared/security.ts, including publishable-key compatibility.
+[functions.generate-post]
+verify_jwt = false
+
+[functions.generate-image]
 verify_jwt = false

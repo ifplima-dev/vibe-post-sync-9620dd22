@@ -1,4 +1,5 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.86.1";
+import { verifyMetaSignature } from "../_shared/security.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -21,9 +22,8 @@ Deno.serve(async (req) => {
 
     const VERIFY_TOKEN = Deno.env.get("META_WEBHOOK_VERIFY_TOKEN");
 
-    console.log("Webhook verification request:", { mode, token, challenge });
 
-    if (mode === "subscribe" && token === VERIFY_TOKEN) {
+    if (VERIFY_TOKEN && mode === "subscribe" && token === VERIFY_TOKEN) {
       console.log("✅ Webhook verified successfully");
       return new Response(challenge, { 
         status: 200,
@@ -38,8 +38,11 @@ Deno.serve(async (req) => {
   // RECEIVE EVENTS - POST request from Meta
   if (req.method === "POST") {
     try {
-      const body = await req.json();
-      console.log("📩 Received webhook event:", JSON.stringify(body, null, 2));
+      const raw = await req.arrayBuffer();
+      if (!await verifyMetaSignature(raw, req.headers.get('x-hub-signature-256'), Deno.env.get('META_APP_SECRET'))) {
+        return new Response('Invalid signature', { status: 403 });
+      }
+      const body = JSON.parse(new TextDecoder().decode(raw));
 
       const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
       const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -53,7 +56,7 @@ Deno.serve(async (req) => {
 
         // Handle changes (feed, comments)
         for (const change of entry.changes || []) {
-          console.log(`Processing change - field: ${change.field}`, change.value);
+          console.log('Processing webhook field:', change.field);
 
           if (change.field === "comments" || change.field === "feed") {
             await processCommentEvent(supabase, objectType, pageOrAccountId, change.value);
@@ -62,7 +65,6 @@ Deno.serve(async (req) => {
 
         // Handle messaging (Instagram DMs, etc.)
         for (const messaging of entry.messaging || []) {
-          console.log("Processing messaging event:", messaging);
           // Future: handle DMs
         }
       }
@@ -122,7 +124,6 @@ async function processCommentEvent(
       synced_at: new Date().toISOString(),
     };
 
-    console.log("💬 Saving comment:", commentData);
 
     // Upsert comment (update if exists, insert if new)
     const { error: upsertError } = await supabase

@@ -1,4 +1,5 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { secureHandler } from "../_shared/security.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.86.1";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -25,7 +26,7 @@ async function refreshAccessToken(refreshToken: string) {
   return { accessToken: data.access_token as string, expiresIn: (data.expires_in as number) || 3600 };
 }
 
-Deno.serve(async (req) => {
+Deno.serve(secureHandler(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
@@ -74,8 +75,7 @@ Deno.serve(async (req) => {
     }
 
     // Download video bytes
-    console.log("Downloading video from:", videoUrl);
-    const videoResp = await fetch(videoUrl);
+    const videoResp = await fetch(videoUrl, { redirect: 'error' });
     if (!videoResp.ok) throw new Error(`Falha ao baixar vídeo: ${videoResp.status}`);
     const videoBlob = await videoResp.blob();
     const videoSize = videoBlob.size;
@@ -153,4 +153,4 @@ Deno.serve(async (req) => {
       { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   }
-});
+}, { internal: true, publish: true }));

@@ -1,20 +1,22 @@
+import { secureHandler } from "../_shared/security.ts";
+import { consumeOAuthState } from "../_shared/oauth.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.86.1";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-const YOUTUBE_REDIRECT_URI = "https://vibe-post-sync.lovable.app/auth/callback";
 
-serve(async (req) => {
+serve(secureHandler(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
 
   try {
-    const { code, userId } = await req.json();
+    const { code, userId, redirectUri: requestedRedirect, state } = await req.json();
+    const redirectUri = await consumeOAuthState(userId, 'youtube', requestedRedirect, state);
     console.log("YouTube OAuth callback for user:", userId);
 
     if (!code || !userId) {
@@ -35,7 +37,7 @@ serve(async (req) => {
         code,
         client_id: clientId,
         client_secret: clientSecret,
-        redirect_uri: YOUTUBE_REDIRECT_URI,
+        redirect_uri: redirectUri,
         grant_type: "authorization_code",
       }),
     });
@@ -112,4 +114,4 @@ serve(async (req) => {
       { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   }
-});
+}));

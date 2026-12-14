@@ -1,3 +1,5 @@
+import { secureHandler } from "../_shared/security.ts";
+import { createOAuthState } from "../_shared/oauth.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 
 const corsHeaders = {
@@ -5,14 +7,15 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-serve(async (req) => {
+serve(secureHandler(async (req) => {
   // Handle CORS preflight
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
 
   try {
-    const { redirectUri } = await req.json();
+    const { redirectUri: requestedRedirect, userId } = await req.json();
+    const { state: csrfState, redirectUri } = await createOAuthState(userId, 'tiktok', requestedRedirect);
 
     const clientKey = Deno.env.get("TIKTOK_CLIENT_KEY");
     if (!clientKey) {
@@ -30,7 +33,6 @@ serve(async (req) => {
     const scopes = "user.info.basic,video.upload,video.publish";
 
     // Generate a random state for security (we'll use "tiktok" as platform identifier)
-    const csrfState = `tiktok_${crypto.randomUUID()}`;
 
     // Build TikTok authorization URL
     const params = new URLSearchParams({
@@ -60,4 +62,4 @@ serve(async (req) => {
       }
     );
   }
-});
+}));

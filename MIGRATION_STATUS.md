@@ -1,0 +1,247 @@
+# SocialHub — estado da migração
+
+Atualizado em 14/12/2026. Auditoria local concluída; nove migrações e 14 funções implantadas no Supabase independente, com publicações reais bloqueadas. **Não está pronto para produção.**
+
+Projeto: `vdlqirqbwlyydpqncysd`, URL `https://vdlqirqbwlyydpqncysd.supabase.co`. O repositório `ifplima-dev/vibe-post-sync-9620dd22` foi vinculado pelo navegador interno em 14/12. A integração está ativa, com diretório de trabalho `.` e `Deploy to production` desativado; automatic branching permanece desativado/indisponível no Free. A implantação do banco/funções foi feita diretamente pelo painel. A branch `codex/socialhub-migration-audit` reúne as correções para revisão, preservando a main original.
+
+### Conexão Supabase em 14/12
+
+A integração Supabase foi instalada. Inicialmente as consultas ao projeto autorizado retornaram falta de permissão; após reconexão passaram a retornar `Unknown tool` (-32001). Por isso a implantação usou o painel autenticado, sem consultar outro projeto.
+
+Não foi solicitada chave privilegiada nem nova ampliação de permissões para contornar a indisponibilidade das ferramentas. O navegador interno ficou autenticado e permitiu continuar sem controlar o mouse/teclado do Chrome do usuário.
+
+### Verificação posterior pelo navegador em 14/12
+
+Após a reconexão, as ferramentas `get_project` e `list_tables` passaram a falhar com `Unknown tool` (-32001), antes de consultar o projeto. A conexão registrada chama-se `Ismael Org`, com scopes de banco/funções e configuração do app `Allow all actions`; esses registros não comprovam que as ferramentas estão operacionais. Não foi solicitada nova ampliação de permissões nem alteração das proteções.
+
+Na pré-validação administrativa, antes da implantação, foi confirmado:
+
+- Organização exibida: `Socialhub`, ID `ydqdcmqahiqnjbcisvhd`; projeto `ifplima-dev's Project`, ref `vdlqirqbwlyydpqncysd`.
+- Visão geral: status `Healthy`, plano da organização `Free`, compute `Nano`, região `us-west-2` (Oregon).
+- A visão geral informa `GITHUB No repository connected` e `LAST MIGRATION No migrations`. A conexão GitHub relatada pelo usuário ainda não aparece como vínculo de repositório deste projeto.
+- Página Database Migrations: estado `Run your first migration`, sem histórico exibido.
+- Página Database Tables, schema `public`: `No tables created yet`, `0 tables`.
+- Página Edge Functions: `DEPLOY YOUR FIRST EDGE FUNCTION`, sem funções implantadas.
+
+Esses estados vazios são a evidência anterior à implantação, não o estado atual.
+
+### Implantação e verificações em 14/12
+
+- Pré-validação SQL: zero tabelas públicas, bucket `videos` ausente e histórico de migrações ausente. As oito primeiras migrações passaram primeiro em transação com rollback (`DRY_RUN_PASSED_8_MIGRATIONS`, zero tabelas restantes).
+- Aplicação atômica das oito migrações e histórico: oito tabelas públicas, oito com RLS, oito versões registradas, um bucket `videos` e leitura de `access_token` pelo papel `authenticated` igual a `false`. O SQL foi conferido por SHA-256 após normalizar apenas espaços nas extremidades das linhas: `9cf21196db68f5e2330b9db7f7417d663d4365bf1aabfc14e1084361dd31e7a0`.
+- O teste de privilégios encontrou `UPDATE` herdado em `video_stats`. A nona migração, `20261214000000_explicit_authenticated_grants.sql`, revogou os grants herdados do cliente antes de conceder somente os previstos. Resultado confirmado: nove versões, estatísticas com SELECT permitido e UPDATE negado; TRUNCATE de vídeos negado.
+- Teste SQL com dois usuários sintéticos e rollback passou: trigger criou dois perfis/oito contas; visibilidade por dono, bloqueios de leitura/escrita de tokens e estados OAuth, tentativa de escrita em outro usuário e agendamento de vídeo alheio. Resultado `RLS_TWO_USERS_PASSED`, zero usuários temporários e zero linhas em perfis/vídeos/agendamentos ao final. Não houve cadastro por e-mail ou upload de arquivo.
+- As 14 funções existentes foram implantadas como bundles individuais produzidos pelo esbuild já instalado, preservando as fontes editáveis e incluindo os módulos compartilhados. Imports externos fixados em `@supabase/supabase-js@2.86.1` e, nas funções de IA, `zod@3.25.76`. Conteúdo colado no editor conferido contra o bundle antes do envio.
+- `verify_jwt=false` salvo e verificado após reabrir as configurações. A autenticação continua no código: JWT validado no servidor, segredo dedicado para cron e HMAC no webhook. Uma primeira gravação do painel não persistiu em algumas funções; foi corrigida e confirmada antes dos testes remotos.
+- Foram executadas 28 chamadas POST vazias, sem credenciais e com token fictício: 25 respostas 401, uma 403 no cron e duas 403 no webhook sem assinatura. Todas vieram dos handlers corrigidos; nenhum erro de inicialização. Isso não comprova fluxos autenticados nem integração com provedores sociais.
+- Variáveis salvas: `SOCIALHUB_ALLOW_REAL_PUBLISH=false`, `SOCIALHUB_AI_ENABLED=false`, `SOCIALHUB_IMAGE_AI_ENABLED=false`; digest das três igual ao SHA-256 de `false`. `SOCIALHUB_APP_ORIGINS` limitado a `http://localhost:8080,http://127.0.0.1:8080`. Nenhum secret de provedor social/IA ou cron foi cadastrado, nenhum cron foi criado e nenhuma publicação executada.
+
+Evidências e artefatos de implantação: `C:\Users\Ifplima\.codex\visualizations\2026\12\13\01a26f8a-da97-7662-bc5f-8cf36d9cabd7\socialhub-deploy\`: `manifest.json` associa as fontes aos bundles por SHA-256; `deployment-receipt.json` registra o resultado; `endpoint-validation.json` contém os 28 testes; `rls-validation.sql` e `rls-validation-result.txt` preservam a validação do banco. O histórico foi registrado na mesma transação do SQL aplicado, pois o conector e a CLI não estavam disponíveis. Não reaplicar o bootstrap em banco existente.
+
+## Decisões do usuário e escopo
+
+### Frontend e vínculo GitHub em 14/12
+
+- Vínculo confirmado pelo painel: repositório selecionado, opção `Disable integration` disponível e deploy automático desativado. Evidência: `github-link-result.txt` na pasta de artefatos acima.
+- `.env.local` permanece ignorado pelo Git e agora aponta ao projeto independente. `.env.staging` contém somente URL, chave **publishable** pública e `VITE_SOCIALHUB_ALLOW_REAL_PUBLISH=false`; foi feita uma exceção explícita no ignore para versionar essa configuração pública. Nenhuma chave privilegiada foi aberta ou incluída.
+- `npm run build:staging` prepara o pacote estático de homologação. Build concluído em 44,06 s; continua o aviso de chunk principal ~875 KB. Verificação do pacote confirmou projeto/chave pública corretos, ausência do placeholder e de padrão de chave secreta, aviso de homologação, `_headers` e `_redirects`.
+- Frontend aberto no navegador interno em `http://127.0.0.1:8080/auth`, sem controlar o Chrome do usuário. Teste de login com identidade fictícia em `example.invalid` retornou `Email ou senha incorretos.`; acesso sem sessão a `/upload` retornou a `/auth`. Não foi criada conta nem enviada mensagem.
+- O frontend exibe `Homologação — publicações reais bloqueadas.`. Upload imediato, lote imediato, publicação de agendamento e alterações em comentários têm bloqueio no cliente, além do bloqueio independente já existente no backend. A fila de lote recusa envio imediato antes de transferir a mídia.
+- Cadastro passa a informar necessidade de confirmação de e-mail quando o Supabase não retorna sessão, sem afirmar login concluído. Esse fluxo completo de confirmação ainda depende de teste com o usuário.
+- Supabase Auth: Site URL `http://127.0.0.1:8080`; redirects exatos `http://127.0.0.1:8080/` e `http://localhost:8080/`. Painel confirmou duas URLs salvas. Evidência: `auth-url-result.txt`. Não foram adicionados curingas nem desativada a confirmação de e-mail.
+- TypeScript passou após os ajustes. A aparência da aplicação existente foi preservada; a proposta visual completa ainda aguarda avaliação.
+- Cloudflare Dashboard foi aberto no navegador interno, mas exige login. A hospedagem externa ainda não foi criada. Para Pages, usar `npm ci --ignore-scripts`, build `npm run build:staging`, saída `dist`, Node 24; manter os bloqueios. Depois que o domínio de homologação existir, cadastrar sua URL exata em Auth e nas origens do backend antes de testar e-mails/OAuth.
+
+- Migrar o código existente, mantendo SocialHub / SocialHub Studio.
+- O usuário autorizou começar com banco vazio e reconectar as contas sociais; em 14/12 informou ter criado o Supabase independente acima.
+- Não é necessário transportar dados/tokens para o novo banco. O projeto original continuará intacto como referência e possibilidade de recuperação.
+- Nenhum recurso do Seasonal Apply foi consultado, reutilizado ou alterado.
+- O usuário autorizou a implantação das migrações/funções pelo navegador; ela foi concluída somente no projeto independente. Não foram executados cron, publicação social, contratação ou chamada paga de IA.
+- A repaginação completa ainda não foi aplicada. A proposta está em `design/socialhub-studio.html`.
+
+## Repositório e ambiente
+
+| Item | Evidência / estado |
+|---|---|
+| Origem | `ifplima-dev/vibe-post-sync-9620dd22`, público na consulta ao GitHub |
+| Base auditada | `f87bbb89175231b3bc8e08c986c843521511e2dc` |
+| Branch local | `codex/socialhub-migration-audit` |
+| Checkout ligado ao chat | `C:\Users\Ifplima\.codex\worktrees\socialhub-migration\vibe-post-sync-9620dd22` |
+| Clone de origem, sem alteração da main | `C:\Users\Ifplima\Desktop\EDITOR_AUTOMATICO\socialhub` |
+| Ferramentas verificadas | Git 2.55, Node 24.19, npm 11.17; dependências locais instaladas com `--ignore-scripts` |
+| Backend local | Não iniciado: Deno, Docker e Supabase CLI não encontrados no PATH; nenhuma ferramenta global instalada |
+| Configuração frontend | `.env.local` ignorado e `.env.staging` público com URL/chave publishable do projeto independente; publicação bloqueada |
+| Publicação | Bloqueada por padrão no backend; nenhuma integração declarada operacional |
+
+## Arquitetura auditada
+
+React 18 + Vite 5 + TypeScript, SPA com React Router 6; TanStack Query para cache, Tailwind/shadcn/Radix e ícones Lucide. O frontend fala diretamente com Auth, PostgREST, Storage, Realtime e Edge Functions do Supabase. Não há servidor Node de aplicação, worker durável ou suite de testes na base original.
+
+As rotas existentes cobrem autenticação/callback, dashboard, upload, upload em massa, geração, agendamentos, analytics, perfil e teste OAuth do YouTube. Contas e histórico estão embutidos no perfil; comentários em painel. Calendário editorial completo e notificações persistentes ainda não existem. O diretório `src/components/ui` é principalmente infraestrutura de componentes.
+
+O banco originalmente possui sete tabelas de domínio: `profiles`, `connected_accounts`, `videos`, `scheduled_posts`, `video_stats`, `comments`, `ai_caption_settings`; autenticação usa `auth.users`. Há RLS por usuário, mas isso não protege funções que usam `service_role` e aceitam o proprietário informado pelo cliente. O trigger de cadastro cria perfil e quatro linhas de conexão, uma por plataforma.
+
+### As sete migrações originais
+
+| Prefixo do arquivo | Conteúdo |
+|---|---|
+| `20251204134404` | Perfis, contas, vídeos, agendamentos, estatísticas, RLS, bucket público `videos`, triggers de cadastro e timestamps |
+| `20251205224159` | IDs Meta/Instagram, expiração dos tokens, tabela e políticas de comentários |
+| `20251206000702` | Unicidade de comentário por plataforma e ativação de Realtime |
+| `20251206110207` | URLs múltiplas e tipo de mídia para carrosséis |
+| `20260630123856` | Remove SELECT público em objetos; revoga função privilegiada; tentativa de revogar leitura de tokens; nega escrita em estatísticas |
+| `20260821135544` | Mensagem de erro no agendamento |
+| `20260822190253` | Preferências individuais de legenda/IA e RLS |
+
+Foi aplicada a **oitava migração**, `20261213000000_security_preparation.sql`: estados OAuth privados, recibos por plataforma, privilégios de conexão somente no servidor, conferência de dono do vídeo e proteção contra exclusão de mídia vinculada à fila. A **nona**, `20261214000000_explicit_authenticated_grants.sql`, remove grants herdados antes de conceder os privilégios esperados ao cliente. As migrações já aplicadas foram preservadas.
+
+As migrações reconstruíram o esquema vazio e passaram nos testes descritos acima. Não contêm dados, objetos binários do Storage, credenciais dos aplicativos sociais, secrets do backend, configuração de e-mails/URLs Auth, aprovações OAuth ou configuração do cron. Nenhum reset remoto foi executado.
+
+### Edge Functions: 14 presentes, não 15
+
+| Função | Implementação observada / situação |
+|---|---|
+| `meta-auth-url` | Escopos para páginas/Instagram; passou a exigir usuário e gerar state vinculado ao backend |
+| `meta-oauth` | Troca e prolonga token, escolhe a primeira página e salva conexão; state de uso único preparado; seleção de página e renovação ainda precisam evoluir |
+| `meta-publish` | Publicação Meta de vídeo/imagem/carrossel; Facebook Reels via upload; autenticação e bloqueio de publicação preparados |
+| `meta-comments` | Busca, responde, oculta e apaga via Graph; autenticação preparada, escrita bloqueada em homologação; endpoints por plataforma e propriedade do comentário precisam de testes |
+| `meta-webhook` | Recebe comentários; passou a exigir assinatura HMAC do corpo original e não registrar payload completo/token de verificação |
+| `save-manual-token` | Inspeciona permissões e resolve token de página; passou a exigir dono autenticado; conferir app emissor e logs antes de produção |
+| `process-scheduled-posts` | Invoca provedores e atualiza fila; secret dedicado do cron, bloqueio padrão, claim condicional, recibos e sucesso total preparados |
+| `tiktok-auth-url` | Solicita `user.info.basic,video.upload,video.publish`; state persistido e origem restrita preparados |
+| `tiktok-oauth` | Troca código, lê perfil e salva tokens; sem renovação automática completa nem publicação implementada |
+| `youtube-auth-url` | `youtube.upload`, `youtube.readonly`, perfil; removido callback fixo do Lovable |
+| `youtube-oauth` | Troca código, lê canal e persiste conexão; callback configurável e state preparado |
+| `youtube-publish` | Renova token e usa upload resumível, mas ainda carrega todo o vídeo em memória; autenticação, bloqueio e restrição de origem da mídia preparados |
+| `generate-post` | Dependia obrigatoriamente de `LOVABLE_API_KEY`, até para modo simples; agora funciona sem chave com rascunho determinístico e IA independente opcional |
+| `generate-image` | Gateway Lovable com fallback OpenAI automático; removido gateway e desabilitado por padrão, com provedor independente opt-in |
+
+**`tiktok-publish` está ausente**: é chamada pelo agendador e pelo upload individual. Não foi criada uma implementação fictícia. A documentação oficial considera inadequado Direct Post para um utilitário limitado às contas do usuário/equipe; clientes sem auditoria têm restrições adicionais. Avaliar um fluxo oficial permitido e sua aprovação antes de prometer publicação em escala no TikTok. [Diretrizes oficiais](https://developers.tiktok.com/doc/content-sharing-guidelines/).
+
+## Segurança: achados e ajustes
+
+| Prioridade | Achado na base | Tratamento / pendência |
+|---|---|---|
+| Crítica | Agendador público, sem validação, opera com service role | Wrapper exige secret exclusivo de pelo menos 32 caracteres; chave pública, JWT comum e service role não substituem esse secret |
+| Crítica | OAuth, token manual, comentários e publishers confiam no `userId` do JSON | Wrapper consulta Auth `/user`, rejeita divergência e injeta o ID autenticado; chamadas administrativas internas aceitas somente nos publishers apropriados |
+| Alta | State Meta era só o nome da plataforma; TikTok/YouTube geravam valor sem consumo no servidor | Nonce com hash, dono, plataforma, URI e expiração de 10 min; DELETE RETURNING para uso único; comparação adicional no navegador |
+| Alta | Webhook POST sem assinatura e logs contendo eventos/token | Validação `x-hub-signature-256` sobre bytes originais; logs sensíveis diretos removidos |
+| Alta | Revogação por coluna não anulava eventual SELECT na tabela; frontend usava `select('*')` | Migração revoga privilégios amplos e libera só metadados; frontend usa projeção explícita; hook de escrita direta sem consumidores removido |
+| Alta | URL arbitrária no download do YouTube / pull da Meta | Restrição ao storage e caminho do proprietário neste ambiente; download YouTube recusa redirecionamentos; R2 não é liberado implicitamente |
+| Alta | Publicações reais podiam acontecer durante testes | Publicação, cron publicador e ações de escrita de comentários exigem opt-in explícito; padrão bloqueado |
+| Alta | Corrida entre execuções do cron e sucesso parcial apresentado como publicado | Claim `scheduled -> publishing` condicional e recibos incrementais preparados; só todos os destinos bem-sucedidos produzem `published` |
+| Alta | Mídia pode ser apagada mesmo vinculada a pendência | Política preparada protege referências públicas atuais em agendados, processamento e falhas recuperáveis; não há limpeza automática |
+| Média | Bucket público e tokens em texto no banco | Preservado contrato atual para não quebrar pulls; tokens agora server-only no SQL proposto. Migrar para armazenamento privado/URLs assinadas e Vault/criptografia em etapa posterior |
+
+`verify_jwt=false` sozinho não é evidência de falha: callbacks/webhooks/cron podem exigir outras formas de autenticação. Na base original, 12 funções tinham esse ajuste explícito e não validavam usuário no código. Agora 13 handlers passam pelo wrapper e o webhook usa HMAC; os 14 estão explícitos no config. É essencial implantar **código + migração + secrets** juntos em homologação. Não copiar apenas o config para o ambiente antigo.
+
+Ainda faltam: rate limiting persistente, validação integral dos schemas de entrada, saneamento dos demais logs/erros dos provedores, isolamento/criptografia dos tokens, permissões de todos os tipos de comentário e testes negativos reais de RLS. O wrapper não torna automaticamente os adaptadores legados prontos para produção.
+
+### Exposição de credenciais
+
+Foi verificado o `.env` atual e os blobs únicos alcançáveis pelas referências locais do clone: **209 commits, 338 blobs**. Nos padrões pesquisados de JWT, chaves privadas e tokens GitHub/OpenAI/Google/AWS, o único achado foi um JWT com papel `anon` em `.env`. Os outros campos eram identificadores/URL de projeto. Nenhum valor foi impresso nesta entrega.
+
+Uma chave `anon` é pública por projeto; sua proteção depende de RLS e da autenticação das funções. Não foi demonstrada exposição de `service_role` ou de secrets dos provedores. A varredura por padrões não é garantia de ausência de segredos em todo formato, referências apagadas, logs, painéis ou assets fora do Git.
+
+O `.env` foi removido **deste checkout**, os padrões de ignore foram ampliados e foram criados exemplos sem credenciais. A exposição histórica permanece no Git original. Recomenda-se tornar o repositório privado e conferir/rotacionar qualquer segredo privilegiado potencialmente exposto, em especial após revisar o backend. Não foram alteradas visibilidade, chaves ou histórico remoto. Não se deve rotacionar indiscriminadamente a chave de assinatura de JWT apenas por existir uma chave pública anon.
+
+## Publicação em massa: limites reais da implementação
+
+Já existe seleção de até 50 vídeos, upload paralelo com limite de 3, legendas individuais, plataformas por item, agendamento individual e persistência de blobs em IndexedDB. Isso será reaproveitado.
+
+Antes de liberar publicação real, corrigir e testar:
+
+1. `UNIQUE(user_id, platform)` permite uma conta por plataforma. Para várias contas da mesma rede, migrar para destinos por `connected_account_id` e identificador externo, com escolha explícita de página/canal.
+2. O imediato do lote e o botão de publicar em Agendamentos usam `meta-publish` para todas as plataformas. Precisam compartilhar roteamento correto, incluindo a indisponibilidade explícita do TikTok.
+3. `retryFailed` altera estado React e chama processamento com uma fila antiga. Reupload e retentativa após sucesso parcial podem duplicar conteúdo. Persistir identidade do item, mídia já enviada, destino e recibo; usar chave idempotente e restrição SQL. Não reenviar automaticamente após timeout ambíguo.
+4. O AbortController atual não interrompe os uploads/chamadas em andamento, e a fila IndexedDB não é separada por usuário. Tratar cancelamento e isolamento de sessão antes do uso compartilhado.
+5. O cron ainda tem loops síncronos de processamento Meta de até 5 min e vários destinos. O plano Free limita workers a 150 s e 256 MB; upload YouTube em blob inteiro também conflita com memória. Mover para pequenas etapas persistidas e uploads por chunks, respeitando `Retry-After`, quotas e consentimento. [Limites oficiais](https://supabase.com/docs/guides/functions/limits).
+6. A captura condicional e os recibos introduzidos reduzem riscos no cron, mas não entregam idempotência completa entre todos os caminhos. Um crash após aceite do provedor e antes de salvar o recibo exige reconciliação manual.
+7. `src/lib/timezone.ts` tem sinais de conversão invertidos para navegadores fora de Brasília e formatação que pode aplicar o deslocamento duas vezes. Cobrir São Paulo/UTC/outros fusos com testes antes da liberação de agenda.
+
+Ainda não há uma fila durável completa por conta/plataforma, endpoint comum de enfileiramento nem UI de falhas parciais. Esses itens não são apresentados como concluídos.
+
+## Infraestrutura proposta e mídia
+
+| Serviço | Uso proposto | Franquia / limite e decisão |
+|---|---|---|
+| GitHub | Código e revisão em branch | Original preservado; repositório vinculado ao Supabase, deploy automático desativado |
+| Supabase Free exclusivo | Auth, Postgres/RLS, Edge Functions, Realtime e Cron | Projeto `vdlqirqbwlyydpqncysd` informado pelo usuário; verificar plano/quotas e configurações antes de implantar. Franquias consultadas em 13/12: 500 MB de banco por projeto, 1 GB de Storage, 5 GB de egress e 500 mil invocações |
+| Cloudflare Pages | SPA estática | Build `npm run build:staging`, saída `dist`, Node 24; fallback e headers preparados. 500 builds/mês no Free. Dashboard exige login; nenhum domínio/deploy/Git integration configurado |
+| Cloudflare R2 Standard | Opção para mídia original maior que o teto do Supabase | 10 GB-mês, 1 milhão de operações A e 10 milhões B na franquia; egress sem cobrança, excedentes e outros componentes podem custar. Não habilitado |
+
+Fontes: [Supabase billing](https://supabase.com/docs/guides/platform/billing-on-supabase), [limites Pages](https://developers.cloudflare.com/pages/platform/limits/), [R2 pricing](https://developers.cloudflare.com/r2/pricing/).
+
+O Supabase Free limita arquivo a 50 MB, o que inviabiliza muitos vídeos longos originais. Upload resumível não remove esse teto. [Limites de arquivo](https://supabase.com/docs/guides/storage/uploads/file-limits).
+
+Os vídeos atuais são enviados como `File` sem recompressão. Imagens são comprimidas automaticamente para cerca de 2 MB / 2048 px; oferecer preservação do original como opção no fluxo revisado. Miniaturas via canvas não substituem a mídia original. Não guardar vídeos no pacote da SPA.
+
+Recomendação: testar mídia pequena no Supabase; para vídeos grandes, avaliar R2 antes de contratar/ativar cobrança. A evolução exige upload multipart direto com URLs autorizadas no backend, CORS restrito, metadados de proprietário/tamanho/hash, controle de quotas e URL de leitura com validade suficiente para cada API. URLs públicas permanentes e URLs expiradas antes do pull são riscos distintos. O domínio de pull pode exigir verificação de propriedade na plataforma.
+
+Não configurar regra de retenção cega no bucket. A limpeza precisa verificar todos os destinos pendentes, recibos, período de recuperação e tentativas ambíguas. Nenhuma mídia ou registro foi apagado do projeto remoto.
+
+## Independência do Lovable e IA
+
+Removidos do runtime/config/lockfile: `lovable-tagger`, os dois plugins `@lovable.dev/*`, broker de sessão via postMessage, URLs fixas de callback e chamadas ao AI Gateway. Os documentos históricos `.lovable/` permanecem apenas como proveniência; não são carregados pela aplicação. Busca em `src`, funções, package/lock e Vite não encontrou referências ativas a Lovable após os ajustes.
+
+| Alternativa | Custo e limitação | Estado |
+|---|---|---|
+| Redação manual / rascunho determinístico | Sem custo de API; não faz inferência nem garante texto final de qualidade | Disponível no código; handler real testado com Auth simulado e sem chave |
+| Modelo de texto local com endpoint compatível | Sem tarifa de API no hardware próprio; exige recursos, modelo/licença apropriados e conexão segura entre backend e máquina | Arquitetura configurável; nenhum modelo/servidor instalado |
+| Provedor externo OpenAI-compatible | Cobrado conforme provedor/modelo; só ativar com autorização e orçamento | `AI_BASE_URL`, chave e modelo no backend, com opt-in desabilitado por padrão |
+| Imagem enviada pelo usuário | Sem custo de geração; depende da mídia disponível | Fluxo existente preservado |
+| Geração de imagens independente | Pode ser local com custo de processamento ou API paga; resposta precisa fornecer base64 no contrato atual | Opt-in separado e desativado; retorno 503 testado sem chamada ao provedor |
+
+O gerador de texto já não exige chave Lovable. A indisponibilidade de imagem não impede que o rascunho textual fique editável. Não foram consumidos créditos de IA nem se presume que a assinatura ChatGPT cubra APIs de terceiros.
+
+## Proposta visual para avaliação
+
+Abrir `design/socialhub-studio.html` diretamente no navegador; é um documento de proposta, fora do bundle funcional. Não recebe arquivos nem chama redes/APIs. Contém navegação demonstrativa para dashboard, upload, lote, calendário, analytics, criação, comentários e acesso/perfil.
+
+- Grafite `#101014`, superfícies `#19191f` / `#202027`, destaque roxo `#aa8aff`, bordas discretas e gradiente concentrado na área principal.
+- Tipografia de sistema nesta proposta; manter fontes locais ou empacotadas na versão final. Ícones lineares consistentes e navegação lateral no desktop; barra inferior adaptada no celular.
+- Fila em destaque, estados vazios honestos, rascunhos e resultados por destino. Analytics sem métricas/curvas fabricadas.
+- Perfil, notificações, histórico e contas reaproveitarão os componentes existentes na repaginação completa. A proposta não representa a implementação final de todos esses fluxos.
+- Dashboard aberto e inspecionado visualmente no Chrome desktop via arquivo local. O navegador interno não anexou, e localhost não respondeu ao Chrome; não foram alteradas proteções para contornar isso. Navegação completa e viewport móvel não foram inspecionados; o controle detectou entrada manual do usuário e a revisão foi encerrada.
+
+No aplicativo atual foram feitos somente ajustes pontuais: metadados SocialHub, correção da ordem do CSS import, remoção de indicador de notificação sem dados e de ranking de vídeos sem métricas. O tema/layout funcional completo permanece para a próxima etapa.
+
+## Validação local e pendências
+
+| Verificação | Resultado |
+|---|---|
+| `npm ci --ignore-scripts --no-audit --no-fund` | Concluído; nenhum script de instalação executado |
+| `npm run typecheck` | Passou para frontend e configuração Vite |
+| `npm test` | 14 testes passaram: auth/dono/cron, bloqueios, assinatura, URLs de mídia, redirects, state OAuth com consumo/expiração e handlers de IA sem provedor |
+| Sintaxe das fontes Edge via compilador TS | 16 fontes verificadas, zero erros sintáticos; não equivale a `deno check` ou implantação |
+| `npm run build` | Passou com Vite 5.4.21; warning de chunk principal ~875 KB, otimização pendente |
+| `npm run lint` | Estado final e base original: 24 erros / 12 warnings, sem aumento; base medida em 115 arquivos de HEAD sem alterá-lo. São principalmente `any`, interfaces vazias, import require e warnings de hooks/Fast Refresh |
+| `npm audit` antes / após correções compatíveis | 25 avisos (1 crítico, 18 altos, 6 moderados) -> 16 (0 críticos, 3 altos, 13 moderados); sem `--force` |
+| Dependências ainda pendentes | React Router/Zod têm avisos altos; tooling de Vite/esbuild, typography e cadeia glob/minimatch têm avisos moderados. Não liberar produção sem avaliar patches/atualizações e seus impactos |
+| Migrações e RLS reais | Nove versões aplicadas; isolamento de dois usuários, trigger e privilégios testados em transação com rollback |
+| Edge Functions remotas | 14 implantadas; 28 testes negativos passaram. Fluxos autenticados/provedores ainda não testados |
+| Storage real | Bucket e políticas criados; nenhum teste de upload/download/exclusão de objeto real |
+| Cadastro/login/recuperação de senha reais | Não testados contra servidor |
+| Upload, reconexão social, cron e publicação reais | Não executados; publicação permanece bloqueada |
+| Cloudflare Pages e Git integration | Supabase vinculado ao repositório, sem deploy automático. Pages preparado; hospedagem aguarda login na Cloudflare |
+| Integridade do diff | `git diff --check` sem erro na revisão local |
+
+Os testes de publicação são simulações do limite de segurança com função falsa e transporte de Auth simulado. Não comprovam a integração com YouTube/Meta/TikTok. Os testes dos handlers `generate-post` / `generate-image` executam o código real com imports Deno resolvidos localmente e nenhum provedor de IA conectado.
+
+## Próxima execução: banco vazio e homologação
+
+1. Plano Free, migrações/funções e vínculo do repositório confirmados. Manter deploy automático desativado enquanto a main não receber as correções revisadas. Não ativar branching pago nem deixar o código antigo sobrescrever as correções.
+2. Histórico, grants, trigger e isolamento de dois usuários verificados. Ainda testar estados OAuth com usuário autenticado, retenção com mídia real e fluxos Auth/Storage completos. Não rodar `db reset` em projetos remotos ou existentes; não reaplicar migrações já registradas.
+3. URL/chave pública e retornos locais estão configurados. Após hospedar a homologação, adicionar o domínio exato ao Auth e às origens do backend. Testar confirmação e recuperação de senha; não copiar o `.env` histórico.
+4. As 14 funções e flags estão implantadas; manter os bloqueios. JWT ausente/inválido, cron indevido e webhook sem assinatura foram testados remotamente. Testar usuário autenticado tentando outro proprietário e assinatura adulterada com secret de homologação quando os aplicativos sociais forem configurados.
+5. Criar/ajustar aplicativos oficiais Meta/Google/TikTok do SocialHub. Cadastrar callbacks exatos de homologação, consentimento/privacidade/domínios, permissões e eventuais revisões. Reconectar contas; não importar tokens antigos.
+6. Corrigir fila comum, múltiplas contas, idempotência, cancelamento, fusos e processamento em etapas. Validar publicação **simulada** por destino, inclusive limites, falha parcial e timeout ambíguo. Tokens ausentes devem gerar erro verificável.
+7. Após avaliação da proposta visual, repaginar os componentes existentes por fluxo e verificar responsividade/acessibilidade, estados de carregamento/erro e dados reais.
+8. Para Pages: autenticar a conta no navegador interno; instalar com `npm ci --ignore-scripts`, build `npm run build:staging`, saída `dist`, Node 24. O build atual já contém a configuração pública correta, sem placeholders. Testar headers/fallback e callback direto após refresh no domínio hospedado antes de habilitar integração automática.
+9. Só depois de testes e autorização explícita de publicação real, decidir se habilita cron. Usar Vault para secret dedicado, `pg_cron` + `pg_net`, invocações curtas e frequência compatível com quotas. Nenhum cron automático foi preparado para ativação acidental. [Guia oficial](https://supabase.com/docs/guides/functions/schedule-functions).
+
+## Contrato futuro com o editor (sem integração complexa)
+
+Depois da migração principal: pasta local de saída com MP4 original e manifesto JSON por item contendo versão do contrato, ID estável, nome do arquivo, SHA-256, MIME/tamanho/duração, título, legenda, destinos por ID de conta, data ISO e fuso. Um importador explícito poderá enviar mídia via upload autorizado e criar rascunhos/lotes no mesmo endpoint idempotente da interface.
+
+Não colocar tokens no manifesto, não expor a pasta local à internet e não conectar a saída do editor diretamente aos publishers. O importador deve exigir revisão/consentimento e reportar status por destino. Nenhum watcher, aplicativo paralelo ou integração com o Kdenlive/editor foi desenvolvido nesta etapa.

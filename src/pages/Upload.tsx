@@ -23,6 +23,7 @@ import {
 } from "@/components/icons/SocialIcons";
 import { cn } from "@/lib/utils";
 import { brasiliaToUTC } from "@/lib/timezone";
+import { REAL_PUBLISH_ENABLED, PUBLICATION_BLOCKED_MESSAGE } from "@/lib/publishing";
 
 const platformIcons: Record<string, typeof InstagramIcon> = {
   instagram: InstagramIcon,
@@ -420,6 +421,10 @@ export default function Upload() {
   };
 
   const handlePublish = async () => {
+    if (!isScheduled && !REAL_PUBLISH_ENABLED) {
+      toast({ title: "Publicação bloqueada", description: PUBLICATION_BLOCKED_MESSAGE });
+      return;
+    }
     if (!validateForm() || mediaFiles.length === 0) return;
 
     setIsUploading(true);
@@ -954,7 +959,7 @@ export default function Upload() {
           size="xl"
           className="w-full"
           onClick={handlePublish}
-          disabled={isUploading || isCompressing}
+          disabled={isUploading || isCompressing || (!isScheduled && !REAL_PUBLISH_ENABLED)}
         >
           {isUploading ? (
             <>

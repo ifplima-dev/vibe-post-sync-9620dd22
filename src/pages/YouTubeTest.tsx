@@ -11,7 +11,7 @@ export default function YouTubeTest() {
   const [isLoading, setIsLoading] = useState(false);
   const [lastError, setLastError] = useState<string | null>(null);
 
-  const origin = "https://vibe-post-sync.lovable.app";
+  const origin = window.location.origin;
   const redirectUri = `${origin}/auth/callback`;
 
   const copy = (text: string, label: string) => {

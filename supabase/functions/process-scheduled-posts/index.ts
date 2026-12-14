@@ -1,4 +1,5 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { secureHandler, validateOwnedMediaURL } from "../_shared/security.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.86.1";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -16,7 +17,7 @@ function getMediaTypeFromUrl(fileUrl: string): "video" | "image" {
   return IMAGE_EXTENSIONS.some(ext => lowerUrl.includes(ext)) ? "image" : "video";
 }
 
-Deno.serve(async (req) => {
+Deno.serve(secureHandler(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
@@ -32,7 +33,9 @@ Deno.serve(async (req) => {
       .from("scheduled_posts")
       .select("*")
       .eq("status", "scheduled")
-      .lte("scheduled_date", now);
+      .lte("scheduled_date", now)
+      .order('scheduled_date', { ascending: true })
+      .limit(5);
 
     if (fetchError) {
       console.error("Error fetching posts:", fetchError);
@@ -61,18 +64,27 @@ Deno.serve(async (req) => {
       
       console.log(`  → Media type: ${mediaType}, Carousel: ${isCarousel}, URLs: ${isCarousel ? post.media_urls.length : 1}`);
       
-      // Update status to publishing
-      await supabase
+      // Compare-and-set claim: overlapping cron invocations cannot publish the same row.
+      const { data: claimed, error: claimError } = await supabase
         .from("scheduled_posts")
         .update({ status: "publishing" })
-        .eq("id", post.id);
+        .eq("id", post.id)
+        .eq('status', 'scheduled')
+        .select('id');
+      if (claimError) throw claimError;
+      if (!claimed?.length) continue;
 
-      const platformResults = [];
+      const platformResults: Array<{ platform: string; success: boolean; postId?: string; error?: string }> =
+        Array.isArray(post.platform_results) ? post.platform_results.filter((r: { success?: boolean }) => r.success) : [];
       const errors: string[] = [];
       let successCount = 0;
 
       for (const platform of post.platforms) {
+        if (platformResults.some(r => r.platform === platform && r.success)) { successCount++; continue; }
         try {
+          for (const url of [post.video_file_url, ...(post.media_urls ?? [])]) {
+            validateOwnedMediaURL(url, post.user_id, SUPABASE_URL);
+          }
           console.log(`  → Publishing ${mediaType} to ${platform}...`);
 
           let result: { postId: string };
@@ -113,17 +125,21 @@ Deno.serve(async (req) => {
           platformResults.push({ platform, success: false, error: errorMessage });
           errors.push(`${platform}: ${errorMessage}`);
         }
+        // Persist receipts before advancing. Ambiguous timeouts require manual reconciliation.
+        const { error: receiptError } = await supabase.from('scheduled_posts')
+          .update({ platform_results: platformResults }).eq('id', post.id);
+        if (receiptError) throw receiptError;
       }
 
-      // Published if at least one platform succeeded; otherwise failed
-      const finalStatus = successCount > 0 ? "published" : "failed";
-      await supabase
+      const finalStatus = post.platforms.length > 0 && successCount === post.platforms.length ? "published" : "failed";
+      const { error: finalError } = await supabase
         .from("scheduled_posts")
         .update({
           status: finalStatus,
           error_message: errors.length > 0 ? errors.join(" | ").slice(0, 2000) : null,
         })
         .eq("id", post.id);
+      if (finalError) throw finalError;
 
 
       console.log(`📌 Post ${post.id} final status: ${finalStatus}`);
@@ -145,7 +161,7 @@ Deno.serve(async (req) => {
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   }
-});
+}, { scheduler: true, publish: true }));
 
 interface ConnectedAccount {
   is_connected: boolean;

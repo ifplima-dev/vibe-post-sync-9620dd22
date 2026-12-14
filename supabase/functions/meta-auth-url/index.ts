@@ -1,3 +1,5 @@
+import { secureHandler } from "../_shared/security.ts";
+import { createOAuthState } from "../_shared/oauth.ts";
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -5,13 +7,14 @@ const corsHeaders = {
 
 const META_APP_ID = Deno.env.get("META_APP_ID");
 
-Deno.serve(async (req) => {
+Deno.serve(secureHandler(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
 
   try {
-    const { platform, redirectUri } = await req.json();
+    const { platform, redirectUri: requestedRedirect, userId } = await req.json();
+    const { state, redirectUri } = await createOAuthState(userId, platform, requestedRedirect);
 
     if (!platform || !redirectUri) {
       return new Response(
@@ -54,12 +57,12 @@ Deno.serve(async (req) => {
     }
 
     const scope = permissions.join(",");
-    const authUrl = `https://www.facebook.com/v19.0/dialog/oauth?client_id=${META_APP_ID}&redirect_uri=${encodeURIComponent(redirectUri)}&scope=${scope}&state=${platform}&response_type=code`;
+    const authUrl = `https://www.facebook.com/v19.0/dialog/oauth?client_id=${META_APP_ID}&redirect_uri=${encodeURIComponent(redirectUri)}&scope=${scope}&state=${state}&response_type=code`;
 
     console.log("Generated auth URL for platform:", platform);
 
     return new Response(
-      JSON.stringify({ authUrl }),
+      JSON.stringify({ authUrl, state }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
 
@@ -71,4 +74,4 @@ Deno.serve(async (req) => {
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   }
-});
+}));

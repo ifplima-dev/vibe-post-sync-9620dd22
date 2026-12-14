@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 
@@ -22,7 +22,7 @@ export function useConnectedAccounts() {
 
       const { data, error } = await supabase
         .from("connected_accounts")
-        .select("*")
+        .select("id,user_id,platform,platform_username,is_connected,connected_at,created_at")
         .eq("user_id", user.id);
 
       if (error) throw error;
@@ -32,29 +32,4 @@ export function useConnectedAccounts() {
   });
 }
 
-export function useUpdateConnectedAccount() {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: async ({
-      id,
-      updates,
-    }: {
-      id: string;
-      updates: Partial<ConnectedAccount>;
-    }) => {
-      const { data, error } = await supabase
-        .from("connected_accounts")
-        .update(updates)
-        .eq("id", id)
-        .select()
-        .single();
-
-      if (error) throw error;
-      return data;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["connected_accounts"] });
-    },
-  });
-}
+// Connection writes are server-only (OAuth/manual-token functions).

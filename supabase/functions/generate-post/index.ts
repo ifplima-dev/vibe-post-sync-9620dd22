@@ -1,5 +1,5 @@
-import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
-import { z } from "npm:zod@3";
+import { secureHandler, corsHeaders } from "../_shared/security.ts";
+import { z } from "npm:zod@3.25.76";
 
 const SettingsSchema = z.object({
   enabled: z.boolean().default(true),
@@ -44,7 +44,7 @@ const TONE_LABEL: Record<string, string> = {
   vendas: "persuasivo e focado em conversão, com chamada para ação forte",
 };
 
-Deno.serve(async (req) => {
+Deno.serve(secureHandler(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
@@ -56,11 +56,6 @@ Deno.serve(async (req) => {
     });
 
   try {
-    const apiKey = Deno.env.get("LOVABLE_API_KEY");
-    if (!apiKey) {
-      return json({ error: "LOVABLE_API_KEY não configurada no backend." }, 500);
-    }
-
     let raw: unknown;
     try {
       raw = await req.json();
@@ -116,11 +111,15 @@ Regras:
           hashtagLimit,
         ),
         notice,
+        imageGenerationAvailable: false,
       };
     };
 
-    if (!settings.enabled) {
-      return json(localResult("Legendas com IA desativadas no perfil: gerada em modo simples."));
+    const aiEnabled = Deno.env.get("SOCIALHUB_AI_ENABLED") === "true";
+    const apiKey = Deno.env.get("AI_API_KEY");
+    const model = Deno.env.get("AI_TEXT_MODEL");
+    if (!settings.enabled || !aiEnabled || !apiKey || !model) {
+      return json(localResult("Modo simples independente de IA. Nenhuma API de IA foi chamada."));
     }
 
     const messages = [
@@ -128,78 +127,16 @@ Regras:
       { role: "user", content: `Tema da postagem: ${theme}. Retorne apenas o json.` },
     ];
 
-    const openaiKey = Deno.env.get("OPENAI_API_KEY");
-
-    const callGateway = () =>
-      fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          "Lovable-API-Key": apiKey,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: "openai/gpt-5.6-sol",
-          messages,
-          response_format: { type: "json_object" },
-        }),
-      });
-
-    // Chave própria da OpenAI (opcional): usada como reserva quando a IA do
-    // Lovable estiver sem créditos ou bloqueada.
-    const callOpenAI = () =>
-      fetch("https://api.openai.com/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${openaiKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: "gpt-4o-mini",
-          messages,
-          response_format: { type: "json_object" },
-        }),
-      });
-
-    let aiResponse = await callGateway();
-    let usedOwnKey = false;
-
-    if (!aiResponse.ok && openaiKey && [401, 402, 403, 429, 500, 502, 503].includes(aiResponse.status)) {
-      const gatewayText = await aiResponse.text().catch(() => "");
-      console.error("Gateway falhou, usando OPENAI_API_KEY", aiResponse.status, gatewayText);
-      aiResponse = await callOpenAI();
-      usedOwnKey = true;
+    const base = new URL(Deno.env.get("AI_BASE_URL") || "https://api.openai.com/v1");
+    if (base.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(base.hostname)) {
+      return json(localResult("Endpoint de IA inválido. Legenda em modo simples."));
     }
-
-    if (!aiResponse.ok) {
-      const errorText = await aiResponse.text().catch(() => "");
-      console.error("AI error", usedOwnKey ? "openai" : "gateway", aiResponse.status, errorText);
-
-      if (usedOwnKey && (aiResponse.status === 401 || aiResponse.status === 403)) {
-        return json(localResult("Sua chave da OpenAI foi recusada (inválida ou sem acesso). Legenda em modo simples."));
-      }
-      if (usedOwnKey && aiResponse.status === 429) {
-        return json(localResult("Sua conta OpenAI está sem cota no momento. Legenda em modo simples."));
-      }
-
-      // 402 (sem créditos) e 403 (IA bloqueada): não travam o gerador.
-      // Devolvemos uma legenda simples gerada localmente + prompt de imagem,
-      // para o Pollinations (grátis) continuar funcionando.
-      if (aiResponse.status === 402 || aiResponse.status === 403) {
-        return json(
-          localResult(
-            aiResponse.status === 402
-              ? "Créditos de IA esgotados: legenda gerada em modo simples. Adicione créditos ou uma chave da OpenAI no perfil."
-              : "Uso de IA bloqueado no workspace: legenda gerada em modo simples.",
-          ),
-        );
-      }
-
-      if (aiResponse.status === 429) {
-        return json({ error: "Muitas solicitações em sequência. Aguarde alguns segundos e tente de novo." }, 429);
-      }
-      return json({ error: `Falha na geração de texto (${aiResponse.status}).` }, 502);
-    }
-
+    const aiResponse = await fetch(`${base.href.replace(/\/$/, '')}/chat/completions`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model, messages, response_format: { type: 'json_object' } }),
+    });
+    if (!aiResponse.ok) return json(localResult("Provedor de IA indisponível. Legenda em modo simples."));
 
     const aiData = await aiResponse.json();
 
@@ -228,10 +165,11 @@ Regras:
     const caption = (result.caption ?? "").toString().slice(0, 1800);
     const imagePrompt = (result.imagePrompt ?? theme).toString().slice(0, 600);
 
-    return json({ imagePrompt, title, caption, hashtags });
+    return json({ imagePrompt, title, caption, hashtags,
+      imageGenerationAvailable: Deno.env.get("SOCIALHUB_IMAGE_AI_ENABLED") === "true" });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Erro desconhecido";
     console.error("generate-post error:", message);
     return json({ error: message }, 500);
   }
-});
+}));

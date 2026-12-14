@@ -2,6 +2,7 @@ import { useState, useCallback, useRef, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { brasiliaToUTC } from "@/lib/timezone";
+import { requireRealPublishing } from "@/lib/publishing";
 import { 
   StoredQueueItem, 
   saveQueueItem, 
@@ -336,6 +337,7 @@ export function useBulkUpload() {
   };
 
   const publishImmediately = async (item: BulkUploadItem) => {
+    requireRealPublishing();
     const caption = item.title + (item.description ? "\n\n" + item.description : "");
 
     for (const platform of item.platforms) {
@@ -370,6 +372,7 @@ export function useBulkUpload() {
         updateItemStatus(item.id, { status: "uploading", progress: 0 });
         setProgress(p => ({ ...p, uploading: p.uploading + 1, currentFile: item.file.name }));
 
+        if (item.scheduleMode === "immediate") requireRealPublishing();
         const fileUrl = await uploadSingleFile(item);
         
         updateItemStatus(item.id, { 

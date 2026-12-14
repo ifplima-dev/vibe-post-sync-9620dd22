@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
+import { requireRealPublishing } from "@/lib/publishing";
 
 export interface Comment {
   id: string;
@@ -87,6 +88,7 @@ export function useReplyToComment() {
       platform: string;
       postId: string;
     }) => {
+      requireRealPublishing();
       const { data, error } = await supabase.functions.invoke("meta-comments", {
         body: {
           action: "reply",
@@ -132,6 +134,7 @@ export function useHideComment() {
       platform: string;
       postId: string;
     }) => {
+      requireRealPublishing();
       const { data, error } = await supabase.functions.invoke("meta-comments", {
         body: {
           action: "hide",
@@ -176,6 +179,7 @@ export function useDeleteComment() {
       platform: string;
       postId: string;
     }) => {
+      requireRealPublishing();
       const { data, error } = await supabase.functions.invoke("meta-comments", {
         body: {
           action: "delete",
