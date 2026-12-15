@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { exchangeTikTokCode, getTikTokIdentity } from '../supabase/functions/_shared/tiktok-identity.ts';
+import { exchangeTikTokCode, getTikTokIdentity, TikTokConnectionError } from '../supabase/functions/_shared/tiktok-identity.ts';
 
 const input = { code: 'fake-code', redirectUri: 'https://studio.example/auth/callback', clientKey: 'fake-client', clientSecret: 'fake-secret' };
 const token = { access_token: 'fake-access', refresh_token: 'fake-refresh', open_id: 'fake-open-id', expires_in: 86400, scope: 'user.info.basic' };
@@ -36,6 +36,20 @@ test('TikTok token failures do not expose provider payloads', async () => {
 test('TikTok refuses missing access token, refresh token or subject', async () => {
   for (const field of ['access_token', 'refresh_token', 'open_id']) {
     await assert.rejects(exchangeTikTokCode(input, async () => Response.json({ ...token, [field]: '' })), /autorizar/);
+  }
+});
+
+test('TikTok diagnostics allow only fixed provider codes and never include arbitrary details', async () => {
+  for (const providerError of ['invalid_client', 'private-provider-token']) {
+    await assert.rejects(exchangeTikTokCode(input, async () => Response.json({
+      error: providerError, error_description: 'private-provider-detail', access_token: 'private-token',
+    }, { status: 400 })), error => {
+      assert.ok(error instanceof TikTokConnectionError);
+      assert.equal(error.code, 'token_exchange_rejected');
+      assert.equal(error.providerCode, providerError === 'invalid_client' ? 'invalid_client' : 'unclassified');
+      assert.equal(JSON.stringify(error).includes('private-'), false);
+      return true;
+    });
   }
 });
 
