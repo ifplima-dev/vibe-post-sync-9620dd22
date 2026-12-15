@@ -1,492 +1,135 @@
-import { useState, useCallback, useRef, useEffect } from "react";
-import { supabase } from "@/integrations/supabase/client";
-import { useAuth } from "@/contexts/AuthContext";
-import { brasiliaToUTC } from "@/lib/timezone";
-import { requireRealPublishing } from "@/lib/publishing";
-import { 
-  StoredQueueItem, 
-  saveQueueItem, 
-  loadQueue, 
-  removeQueueItem as removeFromDB, 
-  clearQueueDB,
-  updateQueueItem 
-} from "@/lib/indexedDB";
+import {useState,useRef,useEffect} from 'react';
+import {supabase} from '@/integrations/supabase/client';
+import {useAuth} from '@/contexts/AuthContext';
+import {brasiliaToUTC,utcToBrasilia} from '@/lib/timezone';
+import {requireRealPublishing} from '@/lib/publishing';
+import {savePublicationDraft,publishSavedPost,SUPPORTED_PUBLICATION_PLATFORMS,type YouTubePrivacy} from '@/lib/publicationApi';
+import {publicationSummary} from '@/lib/publicationClient';
+import {generateVideoThumbnail} from '@/lib/videoThumbnail';
+import {saveQueueItem,loadQueue,removeQueueItem,clearQueueDB,type StoredQueueItem} from '@/lib/indexedDB';
 
 export interface BulkUploadItem {
-  id: string;
-  file: File;
-  title: string;
-  description: string;
-  status: "pending" | "uploading" | "uploaded" | "scheduling" | "scheduled" | "publishing" | "published" | "failed";
-  progress: number;
-  fileUrl?: string;
-  scheduledDate?: Date;
-  error?: string;
-  customized?: boolean;
-  // Individual options
-  platforms: string[];
-  scheduleMode: "immediate" | "scheduled";
-  individualScheduledDate?: Date;
-  thumbnailUrl?: string;
+  id:string;file:File;title:string;description:string;
+  status:'pending'|'uploading'|'uploaded'|'scheduling'|'scheduled'|'publishing'|'published'|'failed';
+  progress:number;fileUrl?:string;postId?:string;scheduledDate?:Date;error?:string;customized?:boolean;
+  platforms:string[];scheduleMode:'immediate'|'scheduled';individualScheduledDate?:Date;thumbnailUrl?:string;
+  youtubePrivacy:YouTubePrivacy;youtubeMadeForKids?:boolean;
 }
-
-// Extract default title from filename (removes extension and replaces underscores)
-const getDefaultTitle = (fileName: string): string => {
-  return fileName
-    .replace(/\.[^/.]+$/, "") // Remove extension
-    .replace(/_/g, " ")       // Replace underscores with spaces
-    .trim();
-};
-
-// Generate video thumbnail using Canvas API
-const generateVideoThumbnail = (file: File): Promise<string | undefined> => {
-  return new Promise((resolve) => {
-    const video = document.createElement("video");
-    video.preload = "metadata";
-    video.muted = true;
-    video.playsInline = true;
-
-    const objectUrl = URL.createObjectURL(file);
-    video.src = objectUrl;
-
-    video.onloadeddata = () => {
-      // Seek to 1 second to avoid black frames
-      video.currentTime = Math.min(1, video.duration / 2);
-    };
-
-    video.onseeked = () => {
+export type BulkItemUpdates=Partial<Pick<BulkUploadItem,'title'|'description'|'scheduleMode'|'individualScheduledDate'|'platforms'|'youtubePrivacy'|'youtubeMadeForKids'>>;
+export interface BulkUploadProgress {total:number;completed:number;failed:number;uploading:number;currentFile?:string;}
+const MAX_VIDEOS=50,MAX_FILE_BYTES=50*1024*1024;
+function stored(item:BulkUploadItem,userId:string):StoredQueueItem{return {
+  id:item.id,userId,videoBlob:item.file,fileName:item.file.name,fileSize:item.file.size,fileType:item.file.type,
+  title:item.title,description:item.description,platforms:item.platforms,scheduleMode:item.scheduleMode,
+  individualScheduledDate:item.individualScheduledDate?brasiliaToUTC(item.individualScheduledDate).toISOString():undefined,
+  thumbnailUrl:item.thumbnailUrl,status:item.status==='failed'?'failed':item.postId?'processing':'pending',
+  error:item.error,createdAt:new Date().toISOString(),fileUrl:item.fileUrl,postId:item.postId,
+  youtubePrivacy:item.youtubePrivacy,youtubeMadeForKids:item.youtubeMadeForKids,
+};}
+function restored(item:StoredQueueItem):BulkUploadItem{return {
+  id:item.id,file:new File([item.videoBlob],item.fileName,{type:item.fileType}),title:item.title,description:item.description,
+  platforms:item.platforms,scheduleMode:item.scheduleMode,individualScheduledDate:item.individualScheduledDate?utcToBrasilia(item.individualScheduledDate):undefined,
+  thumbnailUrl:item.thumbnailUrl,status:item.status==='failed'?'failed':'pending',progress:item.fileUrl?50:0,
+  fileUrl:item.fileUrl,postId:item.postId,error:item.error,youtubePrivacy:item.youtubePrivacy||'private',youtubeMadeForKids:item.youtubeMadeForKids,
+};}
+export function useBulkUpload(){
+  const {user}=useAuth(),[queue,setQueue]=useState<BulkUploadItem[]>([]),queueRef=useRef<BulkUploadItem[]>([]);
+  const [isProcessing,setIsProcessing]=useState(false),[isLoadingQueue,setIsLoadingQueue]=useState(true);
+  const [progress,setProgress]=useState<BulkUploadProgress>({total:0,completed:0,failed:0,uploading:0});
+  const controller=useRef<AbortController|null>(null),processing=useRef(false);
+  const owner=useRef(user?.id);owner.current=user?.id;
+  const replace=(items:BulkUploadItem[])=>{queueRef.current=items;setQueue(items);};
+  const patch=(id:string,updates:Partial<BulkUploadItem>)=>{
+    const next=queueRef.current.map(item=>item.id===id?{...item,...updates}:item);replace(next);
+    return next.find(item=>item.id===id)!;
+  };
+  useEffect(()=>{
+    let active=true;controller.current?.abort();processing.current=false;setIsProcessing(false);replace([]);setIsLoadingQueue(true);
+    if(!user?.id){setIsLoadingQueue(false);return;}
+    loadQueue(user.id).then(items=>{if(active)replace(items.map(restored));}).catch(()=>{
+      if(active)setProgress({total:0,completed:0,failed:0,uploading:0});
+    }).finally(()=>{if(active)setIsLoadingQueue(false);});
+    return()=>{active=false;controller.current?.abort();};
+  },[user?.id]);
+  useEffect(()=>{setProgress(previous=>({...previous,total:queue.length,
+    completed:queue.filter(item=>['published','scheduled'].includes(item.status)).length,
+    failed:queue.filter(item=>item.status==='failed').length}));},[queue]);
+  const addToQueue=async(files:File[],defaultPlatforms:string[]=[]):Promise<{success:boolean;error?:string}>=>{
+    if(!user?.id)return {success:false,error:'Entre na sua conta.'};
+    const ownerId=user.id;
+    if(queueRef.current.length+files.length>MAX_VIDEOS)return {success:false,error:'Máximo de 50 vídeos por fila.'};
+    if(files.some(file=>!file.type.startsWith('video/')||file.size>MAX_FILE_BYTES))return {success:false,error:'Use vídeos de até 50 MB, compatíveis com o armazenamento atual.'};
+    const items:BulkUploadItem[]=[];
+    for(const file of files){
+      const item:BulkUploadItem={id:crypto.randomUUID(),file,title:file.name.replace(/\.[^/.]+$/,'').replace(/_/g,' ').trim().slice(0,100),
+        description:'',status:'pending',progress:0,platforms:defaultPlatforms.filter(p=>SUPPORTED_PUBLICATION_PLATFORMS.includes(p)),
+        scheduleMode:'scheduled',thumbnailUrl:await generateVideoThumbnail(file),youtubePrivacy:'private'};
+      if(owner.current!==ownerId)return {success:false,error:'A sessão mudou. Abra a fila novamente.'};
+      await saveQueueItem(stored(item,ownerId));items.push(item);
+    }
+    if(owner.current!==ownerId)return {success:false,error:'A sessão mudou. Abra a fila novamente.'};
+    replace([...queueRef.current,...items]);return {success:true};
+  };
+  const removeFromQueue=async(id:string)=>{if(processing.current||!user?.id)return;await removeQueueItem(id,user.id);replace(queueRef.current.filter(item=>item.id!==id));};
+  const clearQueue=async()=>{if(processing.current||!user?.id)return;await clearQueueDB(user.id);replace([]);};
+  const updateItem=async(id:string,updates:BulkItemUpdates)=>{
+    if(!user?.id||processing.current)return;const previous=queueRef.current.find(item=>item.id===id);
+    if(!previous||previous.postId)return;const item=patch(id,{...updates,customized:true});await saveQueueItem(stored(item,user.id));
+  };
+  const upload=async(item:BulkUploadItem,ownerId:string)=>{
+    if(item.fileUrl)return item.fileUrl;
+    const extension=(item.file.name.split('.').pop()||'mp4').replace(/[^a-z0-9]/gi,'').slice(0,8)||'mp4';
+    const path=ownerId+'/'+item.id+'.'+extension;
+    const {error}=await supabase.storage.from('videos').upload(path,item.file,{contentType:item.file.type,upsert:false,cacheControl:'3600'});
+    if(error&&String('statusCode' in error?error.statusCode:'')!=='409'&&!error.message.toLowerCase().includes('already exists'))throw new Error('Falha ao armazenar o vídeo.');
+    return supabase.storage.from('videos').getPublicUrl(path).data.publicUrl;
+  };
+  const processQueue=async(includeFailed=false)=>{
+    if(!user?.id||processing.current)return;
+    const ownerId=user.id;
+    const candidates=queueRef.current.filter(item=>['pending','publishing',...(includeFailed?['failed']:[])].includes(item.status));
+    for(const item of candidates){
+      if(item.platforms.length===0||item.platforms.some(p=>!SUPPORTED_PUBLICATION_PLATFORMS.includes(p)))throw new Error('Selecione Facebook, Instagram ou YouTube.');
+      if(!item.postId&&item.platforms.includes('youtube')&&item.youtubeMadeForKids===undefined)throw new Error('Informe o público infantil do YouTube em cada vídeo.');
+      if(item.scheduleMode==='immediate')requireRealPublishing();
+      if(!item.postId&&item.scheduleMode==='scheduled'&&(!item.individualScheduledDate||brasiliaToUTC(item.individualScheduledDate).getTime()<Date.now()+5*60_000))throw new Error('Escolha um horário ao menos cinco minutos no futuro.');
+    }
+    processing.current=true;setIsProcessing(true);controller.current=new AbortController();
+    const signal=controller.current.signal;
+    const current=()=>owner.current===ownerId&&controller.current?.signal===signal;
+    const check=()=>{if(!current())throw new DOMException('A sessão mudou.','AbortError');};
+    try {for(const initial of candidates){
+      if(signal.aborted||!current())break;
+      let item=queueRef.current.find(item=>item.id===initial.id)!;
       try {
-        const canvas = document.createElement("canvas");
-        const aspectRatio = video.videoWidth / video.videoHeight;
-        
-        // Generate thumbnail at 160px width
-        canvas.width = 160;
-        canvas.height = Math.round(160 / aspectRatio);
-        
-        const ctx = canvas.getContext("2d");
-        if (ctx) {
-          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-          const thumbnailUrl = canvas.toDataURL("image/jpeg", 0.7);
-          URL.revokeObjectURL(objectUrl);
-          resolve(thumbnailUrl);
-        } else {
-          URL.revokeObjectURL(objectUrl);
-          resolve(undefined);
+        patch(item.id,{status:'uploading',error:undefined});setProgress(p=>({...p,uploading:1,currentFile:item.file.name}));
+        const fileUrl=await upload(item,ownerId);check();item=patch(item.id,{fileUrl,status:'uploaded',progress:50});await saveQueueItem(stored(item,ownerId));check();
+        if(signal.aborted){patch(item.id,{status:'pending'});break;}
+        if(!item.postId){
+          patch(item.id,{status:'scheduling'});
+          const date=item.scheduleMode==='immediate'?new Date():brasiliaToUTC(item.individualScheduledDate!);
+          await savePublicationDraft({id:item.id,user_id:ownerId,video_file_url:fileUrl,video_name:item.file.name,title:item.title,
+            description:item.description||null,platforms:item.platforms,scheduled_date:date.toISOString(),media_urls:null,media_type:'video',
+            youtube_privacy:item.youtubePrivacy,youtube_made_for_kids:item.youtubeMadeForKids??null});
+          check();item=patch(item.id,{postId:item.id});await saveQueueItem(stored(item,ownerId));check();
         }
-      } catch {
-        URL.revokeObjectURL(objectUrl);
-        resolve(undefined);
-      }
-    };
-
-    video.onerror = () => {
-      URL.revokeObjectURL(objectUrl);
-      resolve(undefined);
-    };
-
-    // Timeout fallback after 5 seconds
-    setTimeout(() => {
-      URL.revokeObjectURL(objectUrl);
-      resolve(undefined);
-    }, 5000);
-  });
-};
-
-// Convert stored item to BulkUploadItem
-const storedToItem = (stored: StoredQueueItem): BulkUploadItem => {
-  const file = new File([stored.videoBlob], stored.fileName, { type: stored.fileType });
-  return {
-    id: stored.id,
-    file,
-    title: stored.title,
-    description: stored.description,
-    status: stored.status,
-    progress: 0,
-    platforms: stored.platforms,
-    scheduleMode: stored.scheduleMode,
-    individualScheduledDate: stored.individualScheduledDate ? new Date(stored.individualScheduledDate) : undefined,
-    thumbnailUrl: stored.thumbnailUrl,
-    error: stored.error,
-  };
-};
-
-// Convert BulkUploadItem to stored format
-const itemToStored = (item: BulkUploadItem): StoredQueueItem => ({
-  id: item.id,
-  videoBlob: item.file,
-  fileName: item.file.name,
-  fileSize: item.file.size,
-  fileType: item.file.type,
-  title: item.title,
-  description: item.description,
-  platforms: item.platforms,
-  scheduleMode: item.scheduleMode,
-  individualScheduledDate: item.individualScheduledDate?.toISOString(),
-  thumbnailUrl: item.thumbnailUrl,
-  status: item.status === "failed" ? "failed" : "pending",
-  error: item.error,
-  createdAt: new Date().toISOString(),
-});
-
-export interface BulkUploadProgress {
-  total: number;
-  completed: number;
-  failed: number;
-  uploading: number;
-  currentFile?: string;
-}
-
-const MAX_PARALLEL_UPLOADS = 3;
-const MAX_VIDEOS = 50;
-
-export function useBulkUpload() {
-  const { user } = useAuth();
-  const [queue, setQueue] = useState<BulkUploadItem[]>([]);
-  const [isProcessing, setIsProcessing] = useState(false);
-  const [isLoadingQueue, setIsLoadingQueue] = useState(true);
-  const [progress, setProgress] = useState<BulkUploadProgress>({
-    total: 0,
-    completed: 0,
-    failed: 0,
-    uploading: 0,
-  });
-  const abortControllerRef = useRef<AbortController | null>(null);
-
-  // Load queue from IndexedDB on mount
-  useEffect(() => {
-    const loadSavedQueue = async () => {
-      try {
-        const savedItems = await loadQueue();
-        if (savedItems.length > 0) {
-          const items = savedItems.map(storedToItem);
-          setQueue(items);
-          setProgress(prev => ({
-            ...prev,
-            total: items.length,
-            failed: items.filter(i => i.status === "failed").length,
-          }));
+        if(item.scheduleMode==='scheduled'){
+          patch(item.id,{status:'scheduled',progress:100,scheduledDate:item.individualScheduledDate});await removeQueueItem(item.id,ownerId);continue;
         }
-      } catch (error) {
-        console.error("Error loading queue from IndexedDB:", error);
-      } finally {
-        setIsLoadingQueue(false);
-      }
-    };
-
-    loadSavedQueue();
-  }, []);
-
-  const addToQueue = useCallback(async (files: File[], defaultPlatforms: string[] = []): Promise<{ success: boolean; error?: string }> => {
-    if (queue.length + files.length > MAX_VIDEOS) {
-      return { success: false, error: `Máximo de ${MAX_VIDEOS} vídeos por sessão.` };
-    }
-
-    const videoFiles = files.filter(f => f.type.startsWith("video/"));
-    if (videoFiles.length !== files.length) {
-      return { success: false, error: "Apenas arquivos de vídeo são permitidos." };
-    }
-
-    // Generate thumbnails and save to IndexedDB in parallel
-    const items: BulkUploadItem[] = await Promise.all(
-      videoFiles.map(async (file, index) => {
-        const thumbnailUrl = await generateVideoThumbnail(file);
-        const item: BulkUploadItem = {
-          id: `${Date.now()}-${index}`,
-          file,
-          title: getDefaultTitle(file.name),
-          description: "",
-          status: "pending" as const,
-          progress: 0,
-          platforms: defaultPlatforms,
-          scheduleMode: "scheduled" as const,
-          thumbnailUrl,
-        };
-        
-        // Save to IndexedDB
-        await saveQueueItem(itemToStored(item));
-        
-        return item;
-      })
-    );
-
-    setQueue(prev => [...prev, ...items]);
-    setProgress(prev => ({
-      ...prev,
-      total: prev.total + items.length,
-    }));
-
-    return { success: true };
-  }, [queue.length]);
-
-  const removeFromQueue = useCallback(async (id: string) => {
-    // Remove from IndexedDB
-    try {
-      await removeFromDB(id);
-    } catch (error) {
-      console.error("Error removing from IndexedDB:", error);
-    }
-    
-    setQueue(prev => {
-      const newQueue = prev.filter(item => item.id !== id);
-      setProgress(p => ({
-        ...p,
-        total: newQueue.length,
-      }));
-      return newQueue;
-    });
-  }, []);
-
-  const clearQueue = useCallback(async () => {
-    // Clear IndexedDB
-    try {
-      await clearQueueDB();
-    } catch (error) {
-      console.error("Error clearing IndexedDB:", error);
-    }
-    
-    setQueue([]);
-    setProgress({ total: 0, completed: 0, failed: 0, uploading: 0 });
-  }, []);
-
-  const updateItemStatus = (id: string, updates: Partial<BulkUploadItem>) => {
-    setQueue(prev => prev.map(item => 
-      item.id === id ? { ...item, ...updates } : item
-    ));
+        patch(item.id,{status:'publishing',progress:75});
+        const result=await publishSavedPost(item.postId!,{signal,retry:includeFailed,onProgress:()=>{if(current())patch(item.id,{status:'publishing'});}});check();
+        if(result.success){patch(item.id,{status:'published',progress:100});await removeQueueItem(item.id,ownerId);}
+        else {item=patch(item.id,{status:result.pending?'publishing':'failed',error:publicationSummary(result)});await saveQueueItem(stored(item,ownerId));}
+      } catch(error){
+        if(!current())break;
+        const paused=signal.aborted;
+        item=patch(item.id,{status:paused?'pending':'failed',error:error instanceof Error?error.message:'Envio interrompido. Consulte a Agenda.'});
+        await saveQueueItem(stored(item,ownerId));if(paused)break;
+      } finally {if(current())setProgress(p=>({...p,uploading:0,currentFile:undefined}));}
+    }} finally {if(current()){processing.current=false;setIsProcessing(false);}}
+    const items=queueRef.current;return {completed:items.filter(i=>['scheduled','published'].includes(i.status)).length,
+      failed:items.filter(i=>i.status==='failed').length,pending:items.filter(i=>!['scheduled','published','failed'].includes(i.status)).length};
   };
-
-  const updateItem = useCallback(async (id: string, updates: { 
-    title?: string; 
-    description?: string;
-    scheduleMode?: "immediate" | "scheduled";
-    individualScheduledDate?: Date;
-    platforms?: string[];
-  }) => {
-    // Update IndexedDB
-    try {
-      await updateQueueItem(id, {
-        title: updates.title,
-        description: updates.description,
-        scheduleMode: updates.scheduleMode,
-        individualScheduledDate: updates.individualScheduledDate?.toISOString(),
-        platforms: updates.platforms,
-      });
-    } catch (error) {
-      console.error("Error updating IndexedDB:", error);
-    }
-    
-    setQueue(prev => prev.map(item => 
-      item.id === id ? { ...item, ...updates, customized: true } : item
-    ));
-  }, []);
-
-  const uploadSingleFile = async (item: BulkUploadItem): Promise<string> => {
-    // Use only UUID + extension to avoid special characters in Supabase Storage path
-    const fileExtension = item.file.name.split('.').pop() || 'mp4';
-    const fileName = `${user?.id}/${crypto.randomUUID()}.${fileExtension}`;
-    
-    const { data, error } = await supabase.storage
-      .from("videos")
-      .upload(fileName, item.file, {
-        cacheControl: "3600",
-        upsert: false,
-      });
-
-    if (error) throw error;
-
-    const { data: urlData } = supabase.storage
-      .from("videos")
-      .getPublicUrl(data.path);
-
-    return urlData.publicUrl;
-  };
-
-  const schedulePost = async (item: BulkUploadItem) => {
-    if (!user?.id) throw new Error("Not authenticated");
-    if (item.platforms.length === 0) throw new Error("Nenhuma plataforma selecionada");
-
-    let scheduledDate: Date;
-    
-    if (item.scheduleMode === "immediate") {
-      scheduledDate = new Date();
-    } else if (item.individualScheduledDate) {
-      scheduledDate = new Date(item.individualScheduledDate);
-    } else {
-      throw new Error("Data de agendamento obrigatória");
-    }
-
-    // Convert to UTC for storage (user selects in Brasília time)
-    const utcDate = brasiliaToUTC(scheduledDate);
-
-    const { error } = await supabase
-      .from("scheduled_posts")
-      .insert({
-        user_id: user.id,
-        video_file_url: item.fileUrl!,
-        video_name: item.file.name,
-        title: item.title || item.file.name,
-        description: item.description || null,
-        platforms: item.platforms,
-        scheduled_date: utcDate.toISOString(),
-        status: item.scheduleMode === "immediate" ? "publishing" : "scheduled",
-        media_type: "video",
-      });
-
-    if (error) throw error;
-
-    return scheduledDate;
-  };
-
-  const publishImmediately = async (item: BulkUploadItem) => {
-    requireRealPublishing();
-    const caption = item.title + (item.description ? "\n\n" + item.description : "");
-
-    for (const platform of item.platforms) {
-      const { error } = await supabase.functions.invoke("meta-publish", {
-        body: {
-          userId: user?.id,
-          platform,
-          videoUrl: item.fileUrl,
-          caption,
-          mediaType: "video",
-        },
-      });
-
-      if (error) throw error;
-    }
-  };
-
-  const processQueue = async () => {
-    if (!user?.id || queue.length === 0) return;
-
-    setIsProcessing(true);
-    abortControllerRef.current = new AbortController();
-
-    // Process only pending items
-    const pendingItems = queue.filter(item => item.status === "pending");
-    let completedCount = progress.completed;
-    let failedCount = progress.failed;
-
-    const processItem = async (item: BulkUploadItem) => {
-      try {
-        // Upload phase
-        updateItemStatus(item.id, { status: "uploading", progress: 0 });
-        setProgress(p => ({ ...p, uploading: p.uploading + 1, currentFile: item.file.name }));
-
-        if (item.scheduleMode === "immediate") requireRealPublishing();
-        const fileUrl = await uploadSingleFile(item);
-        
-        updateItemStatus(item.id, { 
-          status: "uploaded", 
-          progress: 50, 
-          fileUrl,
-        });
-
-        // Schedule or publish phase
-        if (item.scheduleMode === "immediate") {
-          updateItemStatus(item.id, { status: "publishing", progress: 75 });
-          await publishImmediately({ ...item, fileUrl });
-          updateItemStatus(item.id, { status: "published", progress: 100 });
-        } else {
-          updateItemStatus(item.id, { status: "scheduling", progress: 75 });
-          const scheduledDate = await schedulePost({ ...item, fileUrl });
-          updateItemStatus(item.id, { status: "scheduled", progress: 100, scheduledDate });
-        }
-
-        // Remove from IndexedDB after successful processing
-        try {
-          await removeFromDB(item.id);
-        } catch (dbError) {
-          console.error("Error removing from IndexedDB:", dbError);
-        }
-
-        completedCount++;
-        setProgress(p => ({ 
-          ...p, 
-          completed: completedCount, 
-          uploading: p.uploading - 1 
-        }));
-
-      } catch (error) {
-        console.error(`Error processing ${item.file.name}:`, error);
-        
-        // Update status in IndexedDB to failed
-        try {
-          await updateQueueItem(item.id, { 
-            status: "failed", 
-            error: error instanceof Error ? error.message : "Erro desconhecido" 
-          });
-        } catch (dbError) {
-          console.error("Error updating IndexedDB:", dbError);
-        }
-        
-        updateItemStatus(item.id, { 
-          status: "failed", 
-          error: error instanceof Error ? error.message : "Erro desconhecido" 
-        });
-        failedCount++;
-        setProgress(p => ({ 
-          ...p, 
-          failed: failedCount, 
-          uploading: p.uploading - 1 
-        }));
-      }
-    };
-
-    // Process with concurrency limit
-    const chunks: BulkUploadItem[][] = [];
-    for (let i = 0; i < pendingItems.length; i += MAX_PARALLEL_UPLOADS) {
-      chunks.push(pendingItems.slice(i, i + MAX_PARALLEL_UPLOADS));
-    }
-
-    for (const chunk of chunks) {
-      await Promise.all(chunk.map(item => processItem(item)));
-    }
-
-    setIsProcessing(false);
-    setProgress(p => ({ ...p, currentFile: undefined }));
-
-    return { completed: completedCount, failed: failedCount };
-  };
-
-  const retryFailed = async () => {
-    const failedItems = queue.filter(item => item.status === "failed");
-    if (failedItems.length === 0) return;
-
-    // Reset failed items and update IndexedDB
-    for (const item of failedItems) {
-      updateItemStatus(item.id, { status: "pending", error: undefined, progress: 0 });
-      try {
-        await updateQueueItem(item.id, { status: "pending", error: undefined });
-      } catch (error) {
-        console.error("Error updating IndexedDB:", error);
-      }
-    }
-
-    setProgress(p => ({
-      ...p,
-      failed: 0,
-    }));
-
-    await processQueue();
-  };
-
-  const cancelProcessing = () => {
-    abortControllerRef.current?.abort();
-    setIsProcessing(false);
-  };
-
-  return {
-    queue,
-    progress,
-    isProcessing,
-    isLoadingQueue,
-    addToQueue,
-    removeFromQueue,
-    clearQueue,
-    processQueue,
-    retryFailed,
-    cancelProcessing,
-    updateItem,
-    MAX_VIDEOS,
-  };
+  return {queue,progress,isProcessing,isLoadingQueue,addToQueue,removeFromQueue,clearQueue,processQueue,
+    retryFailed:()=>processQueue(true),cancelProcessing:()=>controller.current?.abort(),updateItem,MAX_VIDEOS};
 }

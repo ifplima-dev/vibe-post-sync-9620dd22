@@ -10,7 +10,7 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "13.0.5"
+    PostgrestVersion: "17.1"
   }
   public: {
     Tables: {
@@ -152,6 +152,34 @@ export type Database = {
         }
         Relationships: []
       }
+      oauth_states: {
+        Row: {
+          created_at: string
+          expires_at: string
+          platform: string
+          redirect_uri: string
+          state_hash: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          expires_at: string
+          platform: string
+          redirect_uri: string
+          state_hash: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          expires_at?: string
+          platform?: string
+          redirect_uri?: string
+          state_hash?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           avatar_url: string | null
@@ -186,14 +214,77 @@ export type Database = {
         }
         Relationships: []
       }
+      publication_jobs: {
+        Row: {
+          created_at: string
+          error_code: string | null
+          external_id: string | null
+          id: string
+          lease_owner: string | null
+          lease_until: string | null
+          payload_hash: string
+          pending_action: string | null
+          phase: string
+          platform: string
+          provider_state: NonNullable<Json>
+          request_key: string
+          request_payload: NonNullable<Json>
+          retryable: boolean
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          error_code?: string | null
+          external_id?: string | null
+          id?: string
+          lease_owner?: string | null
+          lease_until?: string | null
+          payload_hash: string
+          pending_action?: string | null
+          phase?: string
+          platform: string
+          provider_state?: NonNullable<Json>
+          request_key: string
+          request_payload: NonNullable<Json>
+          retryable?: boolean
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          error_code?: string | null
+          external_id?: string | null
+          id?: string
+          lease_owner?: string | null
+          lease_until?: string | null
+          payload_hash?: string
+          pending_action?: string | null
+          phase?: string
+          platform?: string
+          provider_state?: NonNullable<Json>
+          request_key?: string
+          request_payload?: NonNullable<Json>
+          retryable?: boolean
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       scheduled_posts: {
         Row: {
           created_at: string
           description: string | null
           error_message: string | null
           id: string
+          last_attempt_at: string | null
           media_type: string | null
           media_urls: string[] | null
+          platform_results: NonNullable<Json>
           platforms: string[]
           scheduled_date: string
           status: string
@@ -202,6 +293,8 @@ export type Database = {
           video_file_url: string
           video_id: string | null
           video_name: string
+          youtube_made_for_kids: boolean | null
+          youtube_privacy: string
         }
         ComputedFields: never
         Insert: {
@@ -209,8 +302,10 @@ export type Database = {
           description?: string | null
           error_message?: string | null
           id?: string
+          last_attempt_at?: string | null
           media_type?: string | null
           media_urls?: string[] | null
+          platform_results?: NonNullable<Json>
           platforms: string[]
           scheduled_date: string
           status?: string
@@ -219,14 +314,18 @@ export type Database = {
           video_file_url: string
           video_id?: string | null
           video_name: string
+          youtube_made_for_kids?: boolean | null
+          youtube_privacy?: string
         }
         Update: {
           created_at?: string
           description?: string | null
           error_message?: string | null
           id?: string
+          last_attempt_at?: string | null
           media_type?: string | null
           media_urls?: string[] | null
+          platform_results?: NonNullable<Json>
           platforms?: string[]
           scheduled_date?: string
           status?: string
@@ -235,6 +334,8 @@ export type Database = {
           video_file_url?: string
           video_id?: string | null
           video_name?: string
+          youtube_made_for_kids?: boolean | null
+          youtube_privacy?: string
         }
         Relationships: [
           {
@@ -333,7 +434,34 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      claim_publication_job: {
+        Args: { p_id: string; p_lease: string; p_user_id: string }
+        Returns: {
+          created_at: string
+          error_code: string | null
+          external_id: string | null
+          id: string
+          lease_owner: string | null
+          lease_until: string | null
+          payload_hash: string
+          pending_action: string | null
+          phase: string
+          platform: string
+          provider_state: NonNullable<Json>
+          request_key: string
+          request_payload: NonNullable<Json>
+          retryable: boolean
+          status: string
+          updated_at: string
+          user_id: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "publication_jobs"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
     }
     Enums: {
       [_ in never]: never

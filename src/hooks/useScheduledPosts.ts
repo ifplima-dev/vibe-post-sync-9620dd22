@@ -1,6 +1,15 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import type { PublicationReceipt } from '@/lib/publicationClient';
+
+function receipts(value:unknown):PublicationReceipt[]{
+  if(!Array.isArray(value))return [];
+  return value.filter((item):item is PublicationReceipt=>!!item&&typeof item==='object'&&
+    ['facebook','instagram','youtube'].includes(item.platform)&&
+    ['processing','published','failed','uncertain','cancelled'].includes(item.status)&&
+    item.success===(item.status==='published'));
+}
 
 export interface ScheduledPost {
   id: string;
@@ -17,6 +26,9 @@ export interface ScheduledPost {
   media_urls: string[] | null;
   media_type: string | null;
   error_message?: string | null;
+  youtube_privacy?: 'private'|'unlisted'|'public';
+  youtube_made_for_kids?: boolean|null;
+  platform_results?: import('@/lib/publicationClient').PublicationReceipt[];
 }
 
 export function useScheduledPosts() {
@@ -34,7 +46,7 @@ export function useScheduledPosts() {
         .order("scheduled_date", { ascending: true });
 
       if (error) throw error;
-      return data as ScheduledPost[];
+      return data.map(post=>({...post,platform_results:receipts(post.platform_results)})) as ScheduledPost[];
     },
     enabled: !!user?.id,
   });
@@ -55,7 +67,6 @@ export function useCreateScheduledPost() {
         .insert({
           ...post,
           user_id: user.id,
-          status: "scheduled",
         })
         .select()
         .single();
@@ -104,7 +115,9 @@ export function useDeleteScheduledPost() {
       const { error } = await supabase
         .from("scheduled_posts")
         .delete()
-        .eq("id", id);
+        .eq("id", id)
+        .select('id')
+        .single();
 
       if (error) throw error;
     },

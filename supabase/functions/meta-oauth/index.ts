@@ -3,6 +3,8 @@ import { consumeOAuthState } from "../_shared/oauth.ts";
 import { META_GRAPH_VERSION } from "../_shared/meta-api.ts";
 import { getMetaPage, validateMetaPageId } from "../_shared/meta-page.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.86.1";
+import { jsonBody, providerFetch } from '../_shared/publication-http.ts';
+import { publicationRuntime } from '../_shared/publication-types.ts';
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -34,7 +36,6 @@ Deno.serve(secureHandler(async (req) => {
     const selectedPageId = validateMetaPageId(Deno.env.get("SOCIALHUB_META_TEST_PAGE_ID"));
     const redirectUri = await consumeOAuthState(userId, platform, requestedRedirect, state);
 
-    console.log("Meta OAuth callback received:", { platform, userId });
 
     if (!code || !redirectUri || !userId || !platform) {
       return new Response(
@@ -44,16 +45,16 @@ Deno.serve(secureHandler(async (req) => {
     }
 
     // Step 1: Exchange code for short-lived access token
-    const tokenUrl = `https://graph.facebook.com/${META_GRAPH_VERSION}/oauth/access_token?client_id=${META_APP_ID}&redirect_uri=${encodeURIComponent(redirectUri)}&client_secret=${META_APP_SECRET}&code=${code}`;
+    const tokenUrl = `https://graph.facebook.com/${META_GRAPH_VERSION}/oauth/access_token?${new URLSearchParams({client_id:META_APP_ID,redirect_uri:redirectUri,client_secret:META_APP_SECRET,code})}`;
     
     console.log("Exchanging code for access token...");
-    const tokenResponse = await fetch(tokenUrl);
-    const tokenData = await tokenResponse.json();
+    const tokenResponse = await providerFetch(publicationRuntime,tokenUrl);
+    const tokenData = await jsonBody(tokenResponse);
 
-    if (tokenData.error) {
+    if (!tokenResponse.ok || tokenData.error || typeof tokenData.access_token !== 'string' || !tokenData.access_token) {
       console.error("Meta code exchange failed", tokenResponse.status);
       return new Response(
-        JSON.stringify({ error: tokenData.error.message }),
+        JSON.stringify({ error: 'A Meta recusou a autorização. Inicie a conexão novamente.' }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
@@ -62,22 +63,23 @@ Deno.serve(secureHandler(async (req) => {
     console.log("Got short-lived token");
 
     // Step 2: Exchange for long-lived token (60 days)
-    const longLivedUrl = `https://graph.facebook.com/${META_GRAPH_VERSION}/oauth/access_token?grant_type=fb_exchange_token&client_id=${META_APP_ID}&client_secret=${META_APP_SECRET}&fb_exchange_token=${shortLivedToken}`;
+    const longLivedUrl = `https://graph.facebook.com/${META_GRAPH_VERSION}/oauth/access_token?${new URLSearchParams({grant_type:'fb_exchange_token',client_id:META_APP_ID,client_secret:META_APP_SECRET,fb_exchange_token:shortLivedToken})}`;
     
     console.log("Exchanging for long-lived token...");
-    const longLivedResponse = await fetch(longLivedUrl);
-    const longLivedData = await longLivedResponse.json();
+    const longLivedResponse = await providerFetch(publicationRuntime,longLivedUrl);
+    const longLivedData = await jsonBody(longLivedResponse);
 
-    if (longLivedData.error) {
+    if (!longLivedResponse.ok || longLivedData.error || typeof longLivedData.access_token !== 'string' || !longLivedData.access_token) {
       console.error("Meta token extension failed", longLivedResponse.status);
       return new Response(
-        JSON.stringify({ error: longLivedData.error.message }),
+        JSON.stringify({ error: 'Não foi possível renovar a autorização Meta. Reconecte a conta.' }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
 
     const longLivedToken = longLivedData.access_token;
-    const expiresIn = longLivedData.expires_in || 5184000; // 60 days default
+    const expiresIn = Number(longLivedData.expires_in || 5184000);
+    if (!Number.isFinite(expiresIn) || expiresIn <= 0 || expiresIn > 31536000) throw new Error('Invalid expiry');
     const tokenExpiresAt = new Date(Date.now() + expiresIn * 1000);
     console.log("Got long-lived token, expires at:", tokenExpiresAt);
 
@@ -87,7 +89,6 @@ Deno.serve(secureHandler(async (req) => {
     const pageId = page.id;
     const pageAccessToken = page.access_token;
     const pageName = page.name;
-    console.log("Using page:", pageName, pageId);
 
     // Step 4: Get Instagram Business Account ID (if platform is instagram)
     let instagramAccountId = null;
@@ -96,18 +97,19 @@ Deno.serve(secureHandler(async (req) => {
     if (platform === "instagram") {
       const igUrl = `https://graph.facebook.com/${META_GRAPH_VERSION}/${pageId}?fields=instagram_business_account`;
       console.log("Getting Instagram business account...");
-      const igResponse = await fetch(igUrl, { headers: { Authorization: `Bearer ${longLivedToken}` } });
-      const igData = await igResponse.json();
+      const igResponse = await providerFetch(publicationRuntime,igUrl, { headers: { Authorization: `Bearer ${longLivedToken}` } });
+      const igData = await jsonBody(igResponse);
 
-      if (igData.instagram_business_account) {
-        instagramAccountId = igData.instagram_business_account.id;
+      const businessAccount=igData.instagram_business_account as {id?:string}|undefined;
+      if (igResponse.ok && businessAccount?.id && /^\d+$/.test(businessAccount.id)) {
+        instagramAccountId = businessAccount.id;
         
         // Get Instagram username
         const igUserUrl = `https://graph.facebook.com/${META_GRAPH_VERSION}/${instagramAccountId}?fields=username`;
-        const igUserResponse = await fetch(igUserUrl, { headers: { Authorization: `Bearer ${pageAccessToken}` } });
-        const igUserData = await igUserResponse.json();
+        const igUserResponse = await providerFetch(publicationRuntime,igUserUrl, { headers: { Authorization: `Bearer ${pageAccessToken}` } });
+        const igUserData = await jsonBody(igUserResponse);
+        if (!igUserResponse.ok || typeof igUserData.username !== 'string' || !igUserData.username) throw new Error('Invalid Instagram identity');
         instagramUsername = igUserData.username;
-        console.log("Instagram account:", instagramUsername, instagramAccountId);
       } else {
         return new Response(
           JSON.stringify({ error: "No Instagram Business Account connected to this Facebook page." }),
@@ -137,10 +139,10 @@ Deno.serve(secureHandler(async (req) => {
       .from("connected_accounts")
       .update(updateData)
       .eq("user_id", userId)
-      .eq("platform", platform);
+      .eq("platform", platform).select('id').single();
 
     if (dbError) {
-      console.error("Database error:", dbError);
+      console.error("Meta connection persistence failed");
       return new Response(
         JSON.stringify({ error: "Failed to save connection" }),
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
@@ -158,10 +160,9 @@ Deno.serve(secureHandler(async (req) => {
     );
 
   } catch (error: unknown) {
-    const errorMessage = error instanceof Error ? error.message : "Unknown error";
-    console.error("Error in meta-oauth:", error);
+    console.error("Meta OAuth callback failed");
     return new Response(
-      JSON.stringify({ error: errorMessage }),
+      JSON.stringify({ error: 'Não foi possível concluir a conexão Meta. Reconecte e selecione a Página autorizada.' }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   }

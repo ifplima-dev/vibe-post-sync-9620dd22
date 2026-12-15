@@ -42,3 +42,9 @@ verify_jwt = false
 
 [functions.generate-image]
 verify_jwt = false
+
+[functions.publish-scheduled-post]
+verify_jwt = false
+
+[functions.social-health]
+verify_jwt = false

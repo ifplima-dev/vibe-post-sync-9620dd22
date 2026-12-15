@@ -10,6 +10,8 @@ import { VideoQueueItem } from "@/components/bulk-upload/VideoQueueItem";
 import { BulkUploadProgress } from "@/components/bulk-upload/BulkUploadProgress";
 import { cn } from "@/lib/utils";
 import { REAL_PUBLISH_ENABLED, PUBLICATION_BLOCKED_MESSAGE } from "@/lib/publishing";
+import { SUPPORTED_PUBLICATION_PLATFORMS } from "@/lib/publicationApi";
+import { brasiliaToUTC } from "@/lib/timezone";
 
 export default function BulkUpload() {
   const { toast } = useToast();
@@ -28,10 +30,11 @@ export default function BulkUpload() {
     processQueue,
     retryFailed,
     updateItem,
+    cancelProcessing,
     MAX_VIDEOS,
   } = useBulkUpload();
 
-  const connectedAccounts = accounts?.filter(a => a.is_connected) || [];
+  const connectedAccounts = accounts?.filter(a => a.is_connected && SUPPORTED_PUBLICATION_PLATFORMS.includes(a.platform)) || [];
 
   // Show restored message when queue loads with items
   useEffect(() => {
@@ -92,6 +95,7 @@ export default function BulkUpload() {
     // Check each video
     for (let i = 0; i < queue.length; i++) {
       const item = queue[i];
+      if(item.postId||['published','scheduled'].includes(item.status))continue;
       
       if (!item.title?.trim()) {
         toast({
@@ -123,7 +127,7 @@ export default function BulkUpload() {
       if (item.scheduleMode === "scheduled" && item.individualScheduledDate) {
         const minDate = new Date();
         minDate.setMinutes(minDate.getMinutes() + 5);
-        if (item.individualScheduledDate < minDate) {
+        if (brasiliaToUTC(item.individualScheduledDate) < minDate) {
           toast({
             title: `Vídeo ${i + 1}: Data inválida`,
             description: `A data deve ser pelo menos 5 minutos no futuro.`,
@@ -144,18 +148,15 @@ export default function BulkUpload() {
     }
     if (!validateQueue()) return;
 
-    const result = await processQueue();
-
-    if (result) {
-      toast({
-        title: "Processamento concluído!",
-        description: `${result.completed} vídeos processados com sucesso.`,
-      });
-    }
+    try {
+      const result = await processQueue();
+      if(result)toast({title:result.pending?'Acompanhe os envios na Agenda':result.failed?'Confira as falhas por destino':'Fila processada',
+        description:`${result.completed} concluídos; ${result.failed} com falha; ${result.pending} pendentes.`});
+    } catch(error){toast({title:'Confira a fila',description:error instanceof Error?error.message:'Não foi possível processar a fila.',variant:'destructive'});}
   };
 
   const handleRetry = async () => {
-    await retryFailed();
+    try {await retryFailed();}catch(error){toast({title:'Confira a fila',description:error instanceof Error?error.message:'Não foi possível retomar os envios.',variant:'destructive'});}
   };
 
   const hasQueue = queue.length > 0;
@@ -168,9 +169,10 @@ export default function BulkUpload() {
 
   // Check if all items are configured
   const configuredCount = queue.filter(item => 
-    item.title?.trim() && 
+    (item.postId || item.title?.trim()) &&
     item.platforms.length > 0 && 
-    (item.scheduleMode === "immediate" || item.individualScheduledDate)
+    (item.postId || item.scheduleMode === "immediate" || item.individualScheduledDate) &&
+    (item.postId || !item.platforms.includes('youtube') || item.youtubeMadeForKids!==undefined)
   ).length;
   const allConfigured = configuredCount === queue.length;
 
@@ -285,6 +287,8 @@ export default function BulkUpload() {
         )}
 
         {/* Actions */}
+        {isProcessing&&<Button variant="outline" className="w-full" onClick={cancelProcessing}>Pausar fila após a etapa atual</Button>}
+        {hasQueue&&<p className="text-xs text-muted-foreground">Vídeos de até 50 MB. Pausar ou limpar a lista não remove conteúdo já aceito pela rede; os envios iniciados permanecem na Agenda.</p>}
         {hasQueue && !isComplete && (
           <div className="space-y-3">
             {/* Summary */}

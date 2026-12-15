@@ -1,3 +1,7 @@
+import {instagramJPEG} from '@/lib/instagramJPEG';
+import {YouTubeOptions} from '@/components/social/YouTubeOptions';
+import {savePublicationDraft,publishSavedPost,SUPPORTED_PUBLICATION_PLATFORMS,type YouTubePrivacy,type PostDraft} from '@/lib/publicationApi';
+import {publicationSummary} from '@/lib/publicationClient';
 import { useState, useRef, useEffect } from "react";
 import { Upload as UploadIcon, X, Play, Scissors, Type, Share2, CalendarClock, Loader2, ChevronLeft, ChevronRight, Images, Square, RectangleVertical, Smartphone, Monitor } from "lucide-react";
 import { useNavigate, useLocation } from "react-router-dom";
@@ -9,7 +13,6 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { useConnectedAccounts } from "@/hooks/useConnectedAccounts";
-import { useCreateScheduledPost } from "@/hooks/useScheduledPosts";
 import { useUploadVideo, useCreateVideo } from "@/hooks/useVideos";
 import { DateTimePicker } from "@/components/scheduler/DateTimePicker";
 import { compressImage, compressImages } from "@/hooks/useImageCompression";
@@ -52,8 +55,8 @@ const ASPECT_RATIOS: Record<AspectRatioKey, {
 // Caption limits for Instagram
 const MAX_CAPTION_LENGTH = 2200;
 
-// File size limits - Instagram supports up to 4GB but we limit to 1GB for practical upload
-const MAX_VIDEO_SIZE_MB = 1024; // 1GB - covers Reels (650MB) and most feed videos
+// The current Supabase Free storage limit applies before a provider receives the video.
+const MAX_VIDEO_SIZE_MB = 50;
 const MAX_IMAGE_SIZE_MB = 10;
 const MAX_VIDEO_SIZE_BYTES = MAX_VIDEO_SIZE_MB * 1024 * 1024;
 const MAX_IMAGE_SIZE_BYTES = MAX_IMAGE_SIZE_MB * 1024 * 1024;
@@ -61,6 +64,10 @@ const MAX_CAROUSEL_IMAGES = 10;
 const LARGE_FILE_WARNING_MB = 500; // Warn user about long upload times
 
 export default function Upload() {
+  const [youtubePrivacy,setYouTubePrivacy]=useState<YouTubePrivacy>('private');
+  const [youtubeMadeForKids,setYouTubeMadeForKids]=useState<boolean|undefined>();
+  const pendingDraft=useRef<PostDraft|null>(null);
+
   // Support for multiple files (carousel)
   const [mediaFiles, setMediaFiles] = useState<File[]>([]);
   const [mediaPreviews, setMediaPreviews] = useState<string[]>([]);
@@ -105,21 +112,20 @@ export default function Upload() {
 
   const { data: accounts, isLoading: accountsLoading } = useConnectedAccounts();
   const { user } = useAuth();
-  const createScheduledPost = useCreateScheduledPost();
   const uploadVideo = useUploadVideo();
   const createVideo = useCreateVideo();
 
   // Get connected accounts
-  const connectedAccounts = accounts?.filter(a => a.is_connected) || [];
+  const connectedAccounts = accounts?.filter(a => a.is_connected && SUPPORTED_PUBLICATION_PLATFORMS.includes(a.platform)) || [];
   const connectedCount = connectedAccounts.length;
 
   // Auto-select all connected platforms when autoPostAll is enabled
   useEffect(() => {
-    if (autoPostAll && connectedAccounts.length > 0) {
-      const connectedPlatforms = connectedAccounts.map(a => a.platform);
+    if (autoPostAll) {
+      const connectedPlatforms = (accounts || []).filter(a => a.is_connected && SUPPORTED_PUBLICATION_PLATFORMS.includes(a.platform) && (mediaType !== 'image' || a.platform !== 'youtube')).map(a => a.platform);
       setSelectedPlatforms(connectedPlatforms);
     }
-  }, [autoPostAll, accounts]);
+  }, [autoPostAll, accounts, mediaType]);
 
   // Handle auto-post toggle change with persistence
   const handleAutoPostChange = (value: boolean) => {
@@ -147,7 +153,7 @@ export default function Upload() {
     if (file.size > maxSize) {
       return {
         valid: false,
-        error: `O arquivo é muito grande. Máximo permitido: ${isVideo ? '1GB' : maxSizeMB + 'MB'} para ${isVideo ? 'vídeos' : 'imagens'}.`
+        error: `O arquivo é muito grande. Máximo permitido: ${maxSizeMB + 'MB'} para ${isVideo ? 'vídeos' : 'imagens'}.`
       };
     }
     return { valid: true, isLarge: fileSizeMB > LARGE_FILE_WARNING_MB };
@@ -407,7 +413,7 @@ export default function Upload() {
     if (isScheduled && scheduledDate) {
       const minDate = new Date();
       minDate.setMinutes(minDate.getMinutes() + 5);
-      if (scheduledDate < minDate) {
+      if (brasiliaToUTC(scheduledDate) < minDate) {
         toast({
           title: "Data inválida",
           description: "A data deve ser pelo menos 5 minutos no futuro.",
@@ -421,135 +427,47 @@ export default function Upload() {
   };
 
   const handlePublish = async () => {
-    if (!isScheduled && !REAL_PUBLISH_ENABLED) {
-      toast({ title: "Publicação bloqueada", description: PUBLICATION_BLOCKED_MESSAGE });
-      return;
+    if(!isScheduled&&!REAL_PUBLISH_ENABLED){toast({title:'Publicação bloqueada',description:PUBLICATION_BLOCKED_MESSAGE});return;}
+    if(!validateForm()||!user||!mediaType)return;
+    if(selectedPlatforms.some(platform=>!SUPPORTED_PUBLICATION_PLATFORMS.includes(platform))||mediaType==='image'&&selectedPlatforms.includes('youtube')){
+      toast({title:'Destino incompatível',description:'Use Facebook ou Instagram para imagens; YouTube aceita vídeos.',variant:'destructive'});return;
     }
-    if (!validateForm() || mediaFiles.length === 0) return;
-
+    if(selectedPlatforms.includes('youtube')&&youtubeMadeForKids===undefined){
+      toast({title:'Público do YouTube',description:'Informe se o conteúdo é feito para crianças.',variant:'destructive'});return;
+    }
     setIsUploading(true);
-
     try {
-      // Upload all media files
-      const uploadedUrls: string[] = [];
-      for (const file of mediaFiles) {
-        const fileUrl = await uploadVideo.mutateAsync(file);
-        uploadedUrls.push(fileUrl);
-      }
-
-      const primaryUrl = uploadedUrls[0];
-      const primaryFileName = mediaFiles[0].name;
-
-      if (isScheduled && scheduledDate) {
-        // Convert to UTC for storage (user selects in Brasília time)
-        const utcDate = brasiliaToUTC(scheduledDate);
-        
-        // Create scheduled post with carousel support
-        await createScheduledPost.mutateAsync({
-          video_file_url: primaryUrl,
-          video_name: primaryFileName,
-          title,
-          description: description || null,
-          platforms: selectedPlatforms,
-          scheduled_date: utcDate.toISOString(),
-          video_id: null,
-          media_urls: uploadedUrls.length > 1 ? uploadedUrls : null,
-          media_type: mediaType,
-        });
-
-        toast({
-          title: mediaType === "image" ? "Imagem agendada! 📅" : "Vídeo agendado! 📅",
-          description: `Será publicado em ${selectedPlatforms.length} plataforma(s).`,
-        });
-        
-        resetForm();
-        navigate("/scheduled");
-      } else {
-        // Publish immediately to each platform
-        const caption = title + (description ? "\n\n" + description : "");
-        
-        for (const platform of selectedPlatforms) {
-          // YouTube/TikTok only support video uploads
-          if ((platform === "youtube" || platform === "tiktok") && mediaType === "image") {
-            console.warn(`Pulando ${platform}: não suporta imagens`);
-            toast({
-              title: `${platform} ignorado`,
-              description: `${platform} aceita apenas vídeos.`,
-            });
-            continue;
-          }
-
-          const functionName =
-            platform === "youtube"
-              ? "youtube-publish"
-              : platform === "tiktok"
-              ? "tiktok-publish"
-              : "meta-publish";
-
-          const body =
-            platform === "youtube"
-              ? {
-                  userId: user?.id,
-                  videoUrl: primaryUrl,
-                  title,
-                  description: description || "",
-                }
-              : platform === "tiktok"
-              ? {
-                  userId: user?.id,
-                  videoUrl: primaryUrl,
-                  caption,
-                }
-              : {
-                  userId: user?.id,
-                  platform,
-                  videoUrl: primaryUrl,
-                  mediaUrls: uploadedUrls.length > 1 ? uploadedUrls : undefined,
-                  caption,
-                  mediaType,
-                };
-
-          const { data, error } = await supabase.functions.invoke(functionName, { body });
-
-          if (error) {
-            console.error(`Error publishing to ${platform}:`, error);
-            throw new Error(`Erro ao publicar em ${platform}`);
-          }
-          console.log(`Published to ${platform}:`, data);
+      let draft=pendingDraft.current;
+      if(!draft){
+        const urls:string[]=[];
+        for(const original of mediaFiles){
+          const file=mediaType==='image'&&selectedPlatforms.includes('instagram')?await instagramJPEG(original):original;
+          urls.push(await uploadVideo.mutateAsync(file));
         }
-
-        // Create video record for history
-        await createVideo.mutateAsync({
-          file_url: primaryUrl,
-          title,
-          description: description || null,
-          thumbnail_url: null,
-          duration: null,
-          status: "published",
-        });
-
-        toast({
-          title: mediaType === "image" ? "Imagem publicada! 🎉" : "Vídeo publicado! 🎉",
-          description: `Publicado em ${selectedPlatforms.length} plataforma(s).`,
-        });
-        
-        resetForm();
-        navigate("/profile");
+        const video=await createVideo.mutateAsync({file_url:urls[0],title,description:description||null,thumbnail_url:null,duration:null,status:'draft'});
+        draft={id:crypto.randomUUID(),user_id:user.id,video_file_url:urls[0],video_name:mediaFiles[0].name,title,
+          description:description||null,platforms:selectedPlatforms,scheduled_date:(isScheduled?brasiliaToUTC(scheduledDate!):new Date()).toISOString(),
+          video_id:video.id,media_urls:urls.length>1?urls:null,media_type:mediaType,youtube_privacy:youtubePrivacy,youtube_made_for_kids:youtubeMadeForKids??null};
+        pendingDraft.current=draft;
       }
-    } catch (error: any) {
-      console.error("Publish/schedule error:", error);
-      const msg = error?.message || error?.error_description || "Ocorreu um erro. Tente novamente.";
-      toast({
-        title: isScheduled ? "Erro ao agendar" : "Erro ao publicar",
-        description: msg,
-        variant: "destructive",
-      });
-    } finally {
-      setIsUploading(false);
-    }
+      await savePublicationDraft(draft);
+      if(isScheduled){
+        toast({title:'Salvo na Agenda',description:REAL_PUBLISH_ENABLED?'Agendamento salvo. Confira o acompanhamento na Agenda.':'As publicações reais permanecem bloqueadas.'});
+      } else {
+        const result=await publishSavedPost(draft.id,{retry:true});
+        toast({title:result.success?'Publicação confirmada':result.pending?'Processamento em andamento':'Confira os resultados por plataforma',
+          description:publicationSummary(result),variant:result.success||result.pending?'default':'destructive'});
+      }
+      resetForm();navigate('/scheduled');
+    } catch(error) {
+      toast({title:'Envio não concluído',description:(error instanceof Error?error.message:'Falha ao processar o envio.')+
+        (pendingDraft.current?' O andamento permanece na Agenda.':''),variant:'destructive'});
+      if(pendingDraft.current)navigate('/scheduled');
+    } finally {setIsUploading(false);}
   };
 
   const resetForm = () => {
+    pendingDraft.current=null;
     setMediaFiles([]);
     setMediaPreviews([]);
     setMediaType(null);
@@ -564,6 +482,7 @@ export default function Upload() {
   };
 
   const clearMedia = () => {
+    pendingDraft.current=null;
     setMediaFiles([]);
     setMediaPreviews([]);
     setMediaType(null);
@@ -573,6 +492,7 @@ export default function Upload() {
     }
   };
 
+  useEffect(()=>{if(mediaType==='image')setSelectedPlatforms(previous=>previous.filter(platform=>platform!=='youtube'));},[mediaType]);
   const isCarousel = mediaPreviews.length > 1;
 
   return (
@@ -811,7 +731,7 @@ export default function Upload() {
               placeholder="Adicione um título chamativo..."
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              maxLength={150}
+              maxLength={100}
             />
           </div>
 
@@ -884,7 +804,7 @@ export default function Upload() {
               {accounts?.map((account) => {
                 const Icon = platformIcons[account.platform];
                 const isSelected = selectedPlatforms.includes(account.platform);
-                const isDisabled = !account.is_connected;
+                const isDisabled = !account.is_connected || !SUPPORTED_PUBLICATION_PLATFORMS.includes(account.platform) || (mediaType === "image" && account.platform === "youtube");
                 
                 const handleClick = () => {
                   if (isDisabled) return;
@@ -917,6 +837,7 @@ export default function Upload() {
                   >
                     <Checkbox
                       checked={isSelected}
+                      onClick={(event) => event.stopPropagation()}
                       disabled={isDisabled}
                       onCheckedChange={handleClick}
                     />
@@ -929,6 +850,9 @@ export default function Upload() {
           )}
         </div>
 
+        {selectedPlatforms.includes('youtube')&&<YouTubeOptions privacy={youtubePrivacy} madeForKids={youtubeMadeForKids} disabled={isUploading}
+          onChange={value=>{if(value.youtubePrivacy)setYouTubePrivacy(value.youtubePrivacy);if(value.youtubeMadeForKids!==undefined)setYouTubeMadeForKids(value.youtubeMadeForKids);}}/>}
+        <p className="text-xs text-muted-foreground">Armazenamento atual: vídeos de até 50 MB. Os arquivos enviados usam links públicos.</p>
         {/* Schedule Toggle */}
         <div className="card-elevated p-4 space-y-4">
           <div className="flex items-center justify-between">

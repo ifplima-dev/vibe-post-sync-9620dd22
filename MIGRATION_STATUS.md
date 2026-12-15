@@ -336,6 +336,37 @@ Os testes de publicação são simulações do limite de segurança com função
 8. Homologação Pages, headers, fallback e preflight verificados no domínio hospedado. Manter deploy explícito e os bloqueios enquanto os fluxos reais de Auth/Storage e as integrações não passarem. Não ativar automação de Git antes da validação completa.
 9. Só depois de testes e autorização explícita de publicação real, decidir se habilita cron. Usar Vault para secret dedicado, `pg_cron` + `pg_net`, invocações curtas e frequência compatível com quotas. Nenhum cron automático foi preparado para ativação acidental. [Guia oficial](https://supabase.com/docs/guides/functions/schedule-functions).
 
+## Preparação para produção pessoal — Facebook, Instagram e YouTube — 15/12/2026
+
+Escopo autorizado: revisar e corrigir as três redes para uso pessoal. TikTok ficou fora desta etapa. Publicações reais, cron, IA e serviços pagos permanecem desativados.
+
+- Publicação manual, lote e Agenda usam o mesmo fluxo por destino. YouTube não é mais encaminhado ao publicador Meta. Cada operação tem ID estável, hash do conteúdo, progresso persistido e lease atômico no banco; resultados parciais ficam visíveis. Uma resposta perdida após escrita não inicia outra publicação automaticamente.
+- Instagram usa containers persistidos, consultas espaçadas e publicação somente após processamento. Facebook Reels confirma a fase de publicação; imagens e carrosséis têm recibos próprios. YouTube usa sessão resumível, blocos de 8 MiB, consulta de offset após falha e confirmação do processamento/visibilidade efetiva. Privacidade e público infantil são escolhas explícitas; padrão privado.
+- Credenciais de Google são renovadas no backend. A reconexão preserva o refresh token anterior somente para o mesmo canal, exige um único canal e verifica a persistência. Importação manual de tokens foi desativada; reconexões devem usar OAuth oficial. Respostas e logs dos callbacks corrigidos não refletem detalhes privados dos provedores.
+- O backend exige tanto `SOCIALHUB_ALLOW_REAL_PUBLISH=true` quanto uma lista explícita `SOCIALHUB_PUBLISH_PLATFORMS`. Nenhuma liberação foi feita. A função `social-health` verifica apenas os destinos próprios selecionados e renova o acesso Google existente, sem enviar conteúdo.
+- Fila local foi separada por usuário, com proteção contra troca de sessão durante envio. Pausar encerra as próximas etapas do navegador; não apaga operações da Agenda. Exclusão de um agendamento iniciado é impedida no banco e não produz confirmação falsa na interface. Horários Brasília foram corrigidos, incluindo mudanças de dia em outros fusos.
+- Uploads de vídeo foram limitados a 50 MiB, compatíveis com o plano Free atual. Imagens PNG/WebP selecionadas para Instagram são convertidas em cópias JPEG; originais permanecem locais.
+
+Validações desta revisão:
+
+| Verificação | Evidência / resultado |
+|---|---|
+| Migração real | `20261215102516_reliable_publication_jobs`; tipos regenerados a partir do projeto |
+| Banco | Transação com rollback passou: lease único, proprietário incorreto recusado, inserção com ID estável, isolamento entre usuários, estado privado inacessível e status publicado não forjável pelo cliente |
+| Testes locais | 72 testes da suíte completa passaram; mais quatro testes específicos do callback YouTube passaram, incluindo preservação de refresh, troca de canal, consentimento ausente e sanitização |
+| Tipos | Frontend e configuração Vite passaram; oito entrypoints Edge e suas dependências passaram no TypeScript estrito com tipos do SDK instalado |
+| Limite local | `deno check` não executado: o download da ferramenta foi bloqueado pela revisão automática. Não foi instalado Deno; validação local TypeScript e execução das funções implantadas são evidências distintas |
+| Funções implantadas | `meta-publish`, `youtube-publish`, `process-scheduled-posts`, `publish-scheduled-post`, `social-health`, `youtube-oauth`, `meta-oauth`, `save-manual-token`; nenhuma função TikTok foi implantada nesta etapa |
+| Autenticação remota | 16 tentativas sem credencial/com credencial inválida recusadas: 401; endpoint exclusivo do cron retorna 403 com credencial inadequada |
+| Dependências | Vite 6.4.6, React Router 7.18.7, Zod 4.6.7 e patches compatíveis; `npm audit` terminou com zero vulnerabilidades conhecidas na árvore npm. Não equivale a auditar módulos Deno externos não presentes nessa árvore |
+| Build | Homologação compilada; warnings de chunk principal ~922 KB e comentários de anotação Zod removidos pelo Rollup. Nenhum deles indica falha funcional; divisão do bundle continua pendente |
+| Advisors Supabase | Nenhum novo alerta de segurança desta migração. Permanecem proteção contra senha vazada desativada e 19 avisos de desempenho RLS preexistentes; nenhuma contratação/alteração global foi feita |
+| Google | URLs públicas de início, privacidade e termos salvas no branding. OAuth permanece em Testando; diálogo concreto de envio para produção preparado, aguardando confirmação na etapa final. E-mail de suporte herdado continua como grupo Google; contato legal público permanece o autorizado nos documentos |
+
+Teste autenticado de leitura das três conexões e implantação do frontend: em conclusão. Nenhum upload social nem publicação real foi executado. Disponibilidade de OAuth/leitura não comprova permissão efetiva de publicação; a primeira publicação exigirá conteúdo e autorização específicos. Cron continua sem ativação.
+
+Referências atuais: [limites Free do Storage](https://supabase.com/docs/guides/storage/uploads/file-limits), [Instagram publishing](https://developers.facebook.com/documentation/instagram-platform/content-publishing), [upload resumível YouTube](https://developers.google.com/youtube/data/guides/using_resumable_upload_protocol), [quotas e auditoria YouTube](https://developers.google.com/youtube/data/guides/quota_and_compliance_audits?hl=en). A documentação YouTube atualizada em 23/11/2026 informa que projetos não verificados podem enviar vídeos públicos/não listados dentro da quota padrão; a regra histórica de privado obrigatório não foi usada como bloqueio atual.
+
 ## Contrato futuro com o editor (sem integração complexa)
 
 Depois da migração principal: pasta local de saída com MP4 original e manifesto JSON por item contendo versão do contrato, ID estável, nome do arquivo, SHA-256, MIME/tamanho/duração, título, legenda, destinos por ID de conta, data ISO e fuso. Um importador explícito poderá enviar mídia via upload autorizado e criar rascunhos/lotes no mesmo endpoint idempotente da interface.

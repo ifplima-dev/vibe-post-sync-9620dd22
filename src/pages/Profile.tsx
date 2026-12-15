@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { VideoCard } from "@/components/dashboard/VideoCard";
 import { EditProfileDialog } from "@/components/profile/EditProfileDialog";
 import { AiCaptionSettingsCard } from "@/components/profile/AiCaptionSettingsCard";
+import { ConnectionHealth } from "@/components/social/ConnectionHealth";
 
 import {
   InstagramIcon,
@@ -224,6 +225,7 @@ export default function Profile() {
         </section>
 
         {/* AI Caption Settings */}
+        <ConnectionHealth />
         <AiCaptionSettingsCard />
 
 

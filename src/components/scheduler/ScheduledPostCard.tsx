@@ -31,6 +31,7 @@ export interface ScheduledPost {
   mediaUrls?: string[];
   mediaType?: "video" | "image";
   errorMessage?: string;
+  platformResults?: import('@/lib/publicationClient').PublicationReceipt[];
 }
 
 const platformIcons: Record<string, React.FC<{ className?: string }>> = {
@@ -131,7 +132,7 @@ export function ScheduledPostCard({
               <Badge className={cn("text-xs", statusColors[post.status])}>
                 {statusLabels[post.status]}
               </Badge>
-              {post.status === "scheduled" && (
+              {post.status !== "published" && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button variant="ghost" size="icon" className="h-8 w-8">
@@ -141,7 +142,7 @@ export function ScheduledPostCard({
                   <DropdownMenuContent align="end" className="bg-popover">
                     <DropdownMenuItem onClick={() => onPublishNow(post.id)}>
                       <Play className="h-4 w-4 mr-2" />
-                      Publicar agora
+                      {post.status==='scheduled'?'Publicar agora':'Retomar / conferir envio'}
                     </DropdownMenuItem>
                     {onEdit && (
                       <DropdownMenuItem onClick={() => onEdit(post.id)}>
@@ -149,13 +150,13 @@ export function ScheduledPostCard({
                         Editar
                       </DropdownMenuItem>
                     )}
-                    <DropdownMenuItem
+                    {post.status==='scheduled'&&<DropdownMenuItem
                       onClick={() => onCancel(post.id)}
                       className="text-destructive focus:text-destructive"
                     >
                       <Trash2 className="h-4 w-4 mr-2" />
                       Cancelar
-                    </DropdownMenuItem>
+                    </DropdownMenuItem>}
                   </DropdownMenuContent>
                 </DropdownMenu>
               )}
@@ -187,6 +188,14 @@ export function ScheduledPostCard({
         </div>
       </div>
 
+      {post.platformResults?.length?<ul className="space-y-1 text-xs" aria-label="Resultados por plataforma">
+        {post.platformResults.map(result=><li key={result.platform}>
+          <span className="capitalize font-medium">{result.platform}</span>: {result.status==='published'?'publicação confirmada':
+            result.status==='processing'?'em processamento':result.status==='uncertain'?'confira na rede antes de reenviar':result.error||result.status}
+          {result.platform==='youtube'&&result.visibility?` — ${({private:'privado',unlisted:'não listado',public:'público'} as Record<string,string>)[result.visibility]||result.visibility}`:''}
+          {result.warning==='youtube_visibility_changed'?' (o YouTube aplicou uma visibilidade diferente da solicitada)':''}
+        </li>)}
+      </ul>:null}
       {/* Platform icons */}
       <div className="flex items-center gap-2">
         {post.platforms.map((platform) => {

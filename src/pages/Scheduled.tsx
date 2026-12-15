@@ -1,13 +1,13 @@
+import {publishSavedPost} from '@/lib/publicationApi';
+import {publicationSummary} from '@/lib/publicationClient';
 import { useState } from "react";
 import { CalendarClock, Filter, Plus, Loader2, Calendar } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Button } from "@/components/ui/button";
 import { ScheduledPostCard } from "@/components/scheduler/ScheduledPostCard";
-import { useScheduledPosts, useUpdateScheduledPost, useDeleteScheduledPost } from "@/hooks/useScheduledPosts";
+import { useScheduledPosts, useDeleteScheduledPost } from "@/hooks/useScheduledPosts";
 import { useToast } from "@/hooks/use-toast";
-import { useAuth } from "@/contexts/AuthContext";
-import { supabase } from "@/integrations/supabase/client";
 import { REAL_PUBLISH_ENABLED, PUBLICATION_BLOCKED_MESSAGE } from "@/lib/publishing";
 
 type FilterStatus = "all" | "scheduled" | "published" | "failed";
@@ -17,10 +17,9 @@ export default function Scheduled() {
   const [publishing, setPublishing] = useState<string | null>(null);
   const navigate = useNavigate();
   const { toast } = useToast();
-  const { user } = useAuth();
 
-  const { data: posts, isLoading } = useScheduledPosts();
-  const updatePost = useUpdateScheduledPost();
+  const { data: posts, isLoading, refetch } = useScheduledPosts();
+
   const deletePost = useDeleteScheduledPost();
 
   const filteredPosts = posts?.filter((post) => {
@@ -30,79 +29,24 @@ export default function Scheduled() {
 
   const pendingCount = posts?.filter((p) => p.status === "scheduled").length || 0;
 
-  const handlePublishNow = async (id: string) => {
-    if (!REAL_PUBLISH_ENABLED) {
-      toast({ title: "Publicação bloqueada", description: PUBLICATION_BLOCKED_MESSAGE });
-      return;
-    }
-    const post = posts?.find((p) => p.id === id);
-    if (!post || !user) return;
-
+  const handlePublishNow=async(id:string)=>{
+    if(!REAL_PUBLISH_ENABLED){toast({title:'Publicação bloqueada',description:PUBLICATION_BLOCKED_MESSAGE});return;}
     setPublishing(id);
-    
     try {
-      // Update status to publishing
-      await updatePost.mutateAsync({ id, updates: { status: "publishing" } });
-      toast({ title: "Publicando...", description: "Seu vídeo está sendo publicado." });
-
-      let hasError = false;
-      const caption = post.title + (post.description ? "\n\n" + post.description : "");
-
-      // Publish to each platform
-      for (const platform of post.platforms) {
-        try {
-          const { data, error } = await supabase.functions.invoke("meta-publish", {
-            body: {
-              userId: user.id,
-              platform: platform,
-              videoUrl: post.video_file_url,
-              caption: caption,
-            },
-          });
-
-          if (error) {
-            console.error(`Error publishing to ${platform}:`, error);
-            hasError = true;
-          } else {
-            console.log(`Published to ${platform}:`, data);
-          }
-        } catch (error) {
-          console.error(`Error publishing to ${platform}:`, error);
-          hasError = true;
-        }
-      }
-
-      // Update final status
-      if (hasError) {
-        await updatePost.mutateAsync({ id, updates: { status: "failed" } });
-        toast({ 
-          title: "Erro na publicação", 
-          description: "Houve um problema ao publicar em algumas plataformas.", 
-          variant: "destructive" 
-        });
-      } else {
-        await updatePost.mutateAsync({ id, updates: { status: "published" } });
-        toast({ 
-          title: "Publicado!", 
-          description: "Seu vídeo foi publicado com sucesso." 
-        });
-      }
-    } catch (error) {
-      console.error("Error in handlePublishNow:", error);
-      await updatePost.mutateAsync({ id, updates: { status: "failed" } });
-      toast({ 
-        title: "Erro", 
-        description: "Falha ao publicar o vídeo.", 
-        variant: "destructive" 
-      });
-    } finally {
-      setPublishing(null);
-    }
+      const result=await publishSavedPost(id,{retry:true,onProgress:()=>{void refetch();}});
+      toast({title:result.success?'Publicação confirmada':result.pending?'Processamento em andamento':'Confira os resultados por plataforma',
+        description:publicationSummary(result),variant:result.success||result.pending?'default':'destructive'});
+    } catch(error) {toast({title:'Envio preservado',description:error instanceof Error?error.message:'Consulte o andamento antes de reenviar.',variant:'destructive'});}
+    finally {setPublishing(null);void refetch();}
   };
 
   const handleCancel = async (id: string) => {
-    await deletePost.mutateAsync(id);
-    toast({ title: "Cancelado", description: "O agendamento foi removido." });
+    try {
+      await deletePost.mutateAsync(id);
+      toast({ title: "Cancelado", description: "O agendamento foi removido." });
+    } catch {
+      toast({title:'Agendamento preservado',description:'O envio pode já ter começado. Atualize a Agenda e confira os resultados.',variant:'destructive'});
+    }
   };
 
   return (
@@ -160,6 +104,7 @@ export default function Scheduled() {
                   mediaUrls: post.media_urls || undefined,
                   mediaType: (post.media_type as "video" | "image") || undefined,
                   errorMessage: post.error_message || undefined,
+                  platformResults: post.platform_results,
                 }}
                 onPublishNow={handlePublishNow}
                 onCancel={handleCancel}
@@ -173,7 +118,7 @@ export default function Scheduled() {
             </div>
             <h2 className="text-xl font-semibold text-foreground mb-2">Nenhum agendamento</h2>
             <p className="text-muted-foreground mb-6 max-w-xs">
-              Agende seus vídeos para publicar automaticamente
+              Prepare seus vídeos e acompanhe cada destino pela Agenda
             </p>
             <Button variant="gradient" onClick={() => navigate("/upload")}>
               <CalendarClock className="w-4 h-4" />

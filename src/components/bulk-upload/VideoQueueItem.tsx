@@ -7,7 +7,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
-import { BulkUploadItem } from "@/hooks/useBulkUpload";
+import { BulkUploadItem, type BulkItemUpdates } from "@/hooks/useBulkUpload";
+import { YouTubeOptions } from "@/components/social/YouTubeOptions";
 import { DateTimePicker } from "@/components/scheduler/DateTimePicker";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -29,13 +30,7 @@ interface VideoQueueItemProps {
   item: BulkUploadItem;
   index: number;
   onRemove: (id: string) => void;
-  onUpdate?: (id: string, updates: { 
-    title?: string; 
-    description?: string;
-    scheduleMode?: "immediate" | "scheduled";
-    individualScheduledDate?: Date;
-    platforms?: string[];
-  }) => void;
+  onUpdate?: (id: string, updates: BulkItemUpdates) => void;
   disabled?: boolean;
   connectedAccounts: ConnectedAccount[];
 }
@@ -73,22 +68,23 @@ export function VideoQueueItem({ item, index, onRemove, onUpdate, disabled, conn
   // Sync local state when item changes
   useEffect(() => {
     if (item.scheduleMode) setLocalScheduleMode(item.scheduleMode);
-    if (item.individualScheduledDate) setLocalScheduledDate(item.individualScheduledDate);
+    setLocalScheduledDate(item.individualScheduledDate);
     if (item.platforms) setLocalPlatforms(item.platforms);
-    if (item.title) setLocalTitle(item.title);
-    if (item.description) setLocalDescription(item.description);
+    setLocalTitle(item.title || '');
+    setLocalDescription(item.description || '');
   }, [item.scheduleMode, item.individualScheduledDate, item.platforms, item.title, item.description]);
 
   const config = statusConfig[item.status];
   const StatusIcon = config.icon;
   const isLoading = ["uploading", "scheduling", "publishing"].includes(item.status);
   const isComplete = ["scheduled", "published"].includes(item.status);
-  const canEdit = !isLoading && !isComplete && item.status !== "failed";
+  const canEdit = !isLoading && !isComplete && !item.postId;
   
   // Check if item is missing required configuration
   const isIncomplete = !item.title?.trim() || 
     item.platforms.length === 0 || 
-    (item.scheduleMode === "scheduled" && !item.individualScheduledDate);
+    (item.scheduleMode === "scheduled" && !item.individualScheduledDate)||
+    (item.platforms.includes('youtube')&&item.youtubeMadeForKids===undefined);
 
   // Format file size
   const formatSize = (bytes: number) => {
@@ -344,6 +340,8 @@ export function VideoQueueItem({ item, index, onRemove, onUpdate, disabled, conn
             </div>
           </div>
 
+          {item.platforms.includes('youtube')&&<YouTubeOptions privacy={item.youtubePrivacy} madeForKids={item.youtubeMadeForKids}
+            disabled={disabled} onChange={value=>onUpdate?.(item.id,value)}/>}
           {/* Schedule Options */}
           <div className="space-y-3">
             <label className="text-xs font-medium text-muted-foreground">

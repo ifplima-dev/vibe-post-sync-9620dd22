@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { getNowInBrasilia, utcToBrasilia } from "@/lib/timezone";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { CalendarIcon, Clock } from "lucide-react";
@@ -54,7 +55,9 @@ export function DateTimePicker({ value, onChange, minDate }: DateTimePickerProps
     }
   };
 
-  const minDateValue = minDate || new Date();
+  useEffect(()=>{if(value){setSelectedHour(format(value,'HH'));setSelectedMinute(format(value,'mm'));}},[value]);
+  const minDateValue = minDate ? utcToBrasilia(minDate) : getNowInBrasilia();
+  minDateValue.setHours(0,0,0,0);
 
   return (
     <Popover open={isOpen} onOpenChange={setIsOpen}>
@@ -82,7 +85,7 @@ export function DateTimePicker({ value, onChange, minDate }: DateTimePickerProps
           mode="single"
           selected={value}
           onSelect={handleDateSelect}
-          disabled={(date) => date < new Date(minDateValue.setHours(0, 0, 0, 0))}
+          disabled={(date) => date < minDateValue}
           initialFocus
           className="p-3 pointer-events-auto"
         />

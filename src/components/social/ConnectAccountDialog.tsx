@@ -446,15 +446,6 @@ export function ConnectAccountDialog({ open, onOpenChange, platform }: ConnectAc
                   )}
                 </Button>
                 <Button
-                  variant="outline"
-                  className="w-full"
-                  onClick={() => setShowManualForm(true)}
-                  disabled={isLoading}
-                >
-                  <Key className="w-4 h-4 mr-2" />
-                  Inserir Token Manualmente
-                </Button>
-                <Button
                   variant="ghost"
                   className="w-full"
                   onClick={() => onOpenChange(false)}

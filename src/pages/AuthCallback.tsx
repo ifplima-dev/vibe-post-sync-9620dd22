@@ -5,6 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
+import { socialConnectionError } from '@/lib/socialConnectionError';
 
 type Diagnosis = {
   title: string;
@@ -42,7 +43,7 @@ function diagnose(params: {
   if (err === "access_denied") {
     return {
       title: "Acesso negado pelo usuário",
-      hint: "Você cancelou o consentimento na tela do Google.",
+      hint: "Você cancelou o consentimento na plataforma.",
       fix: "Tente novamente e clique em 'Permitir' na tela de autorização.",
     };
   }
@@ -128,8 +129,8 @@ export default function AuthCallback() {
       setMessage("Parâmetros de callback ausentes (code/state/user).");
       setDiagnosis({
         title: "Callback incompleto",
-        hint: "O Google não retornou os parâmetros esperados, ou você não está logado no app.",
-        fix: "Verifique se a URI de redirecionamento está correta no Google Cloud Console.",
+        hint: "A plataforma não retornou os parâmetros esperados, ou sua sessão do SocialHub expirou.",
+        fix: "Entre no SocialHub e inicie novamente a conexão pelo Perfil.",
       });
       return;
     }
@@ -172,11 +173,11 @@ export default function AuthCallback() {
       } else {
         throw new Error(data?.error || "Erro desconhecido");
       }
-    } catch (err: any) {
-      console.error("OAuth callback error:", err);
+    } catch (err: unknown) {
+      const errorMessage=await socialConnectionError(err);
       setStatus("error");
-      setMessage(err.message || "Erro ao processar conexão");
-      setDiagnosis(diagnose({ edgeError: err.message, platform: plat }));
+      setMessage(errorMessage);
+      setDiagnosis(diagnose({ edgeError:errorMessage, platform: plat }));
     }
   };
 
