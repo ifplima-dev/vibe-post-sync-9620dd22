@@ -1,5 +1,6 @@
 import { ReactNode } from "react";
 import { BottomNav } from "./BottomNav";
+import { LegalLinks } from "@/components/LegalLinks";
 
 interface AppLayoutProps {
   children: ReactNode;
@@ -17,6 +18,7 @@ export function AppLayout({ children }: AppLayoutProps) {
       {/* Main content */}
       <main className="relative pb-24 min-h-screen">
         {children}
+        <LegalLinks />
       </main>
 
       <BottomNav />

@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { z } from "zod";
+import { LegalLinks } from "@/components/LegalLinks";
 
 const emailSchema = z.string().email("Email inválido");
 const passwordSchema = z.string().min(6, "Senha deve ter pelo menos 6 caracteres");
@@ -114,7 +115,7 @@ export default function Auth() {
             <span className="gradient-text">SocialHub</span>
           </h1>
           <p className="text-muted-foreground">
-            Publique em todas as redes com um clique
+            Organize suas contas e seu conteúdo
           </p>
         </div>
 
@@ -215,6 +216,8 @@ export default function Auth() {
             </Button>
           </form>
         </div>
+
+        <LegalLinks />
 
         {/* Footer */}
         <p className="text-center text-sm text-muted-foreground">
