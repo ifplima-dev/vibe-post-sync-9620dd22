@@ -1,6 +1,7 @@
 import { secureHandler } from "../_shared/security.ts";
 import { consumeOAuthState } from "../_shared/oauth.ts";
 import { META_GRAPH_VERSION } from "../_shared/meta-api.ts";
+import { getMetaPage, validateMetaPageId } from "../_shared/meta-page.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.86.1";
 
 const corsHeaders = {
@@ -30,6 +31,7 @@ Deno.serve(secureHandler(async (req) => {
         status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
+    const selectedPageId = validateMetaPageId(Deno.env.get("SOCIALHUB_META_TEST_PAGE_ID"));
     const redirectUri = await consumeOAuthState(userId, platform, requestedRedirect, state);
 
     console.log("Meta OAuth callback received:", { platform, userId });
@@ -49,7 +51,7 @@ Deno.serve(secureHandler(async (req) => {
     const tokenData = await tokenResponse.json();
 
     if (tokenData.error) {
-      console.error("Error getting access token:", tokenData.error);
+      console.error("Meta code exchange failed", tokenResponse.status);
       return new Response(
         JSON.stringify({ error: tokenData.error.message }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
@@ -67,7 +69,7 @@ Deno.serve(secureHandler(async (req) => {
     const longLivedData = await longLivedResponse.json();
 
     if (longLivedData.error) {
-      console.error("Error getting long-lived token:", longLivedData.error);
+      console.error("Meta token extension failed", longLivedResponse.status);
       return new Response(
         JSON.stringify({ error: longLivedData.error.message }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
@@ -79,29 +81,9 @@ Deno.serve(secureHandler(async (req) => {
     const tokenExpiresAt = new Date(Date.now() + expiresIn * 1000);
     console.log("Got long-lived token, expires at:", tokenExpiresAt);
 
-    // Step 3: Get user's Facebook pages
-    const pagesUrl = `https://graph.facebook.com/${META_GRAPH_VERSION}/me/accounts?access_token=${longLivedToken}`;
-    console.log("Getting user pages...");
-    const pagesResponse = await fetch(pagesUrl);
-    const pagesData = await pagesResponse.json();
-
-    if (pagesData.error) {
-      console.error("Error getting pages:", pagesData.error);
-      return new Response(
-        JSON.stringify({ error: pagesData.error.message }),
-        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
-    }
-
-    if (!pagesData.data || pagesData.data.length === 0) {
-      return new Response(
-        JSON.stringify({ error: "No Facebook pages found. Please create a Facebook page first." }),
-        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
-    }
-
-    // Use first page (could be expanded to let user choose)
-    const page = pagesData.data[0];
+    // Staging can pin the user-approved Page. Query it directly, without enumerating other assets.
+    // Without a pinned Page, only an unambiguous single Page is accepted.
+    const page = await getMetaPage(longLivedToken, selectedPageId);
     const pageId = page.id;
     const pageAccessToken = page.access_token;
     const pageName = page.name;
@@ -112,17 +94,17 @@ Deno.serve(secureHandler(async (req) => {
     let instagramUsername = null;
 
     if (platform === "instagram") {
-      const igUrl = `https://graph.facebook.com/${META_GRAPH_VERSION}/${pageId}?fields=instagram_business_account&access_token=${pageAccessToken}`;
+      const igUrl = `https://graph.facebook.com/${META_GRAPH_VERSION}/${pageId}?fields=instagram_business_account`;
       console.log("Getting Instagram business account...");
-      const igResponse = await fetch(igUrl);
+      const igResponse = await fetch(igUrl, { headers: { Authorization: `Bearer ${longLivedToken}` } });
       const igData = await igResponse.json();
 
       if (igData.instagram_business_account) {
         instagramAccountId = igData.instagram_business_account.id;
         
         // Get Instagram username
-        const igUserUrl = `https://graph.facebook.com/${META_GRAPH_VERSION}/${instagramAccountId}?fields=username&access_token=${pageAccessToken}`;
-        const igUserResponse = await fetch(igUserUrl);
+        const igUserUrl = `https://graph.facebook.com/${META_GRAPH_VERSION}/${instagramAccountId}?fields=username`;
+        const igUserResponse = await fetch(igUserUrl, { headers: { Authorization: `Bearer ${pageAccessToken}` } });
         const igUserData = await igUserResponse.json();
         instagramUsername = igUserData.username;
         console.log("Instagram account:", instagramUsername, instagramAccountId);
