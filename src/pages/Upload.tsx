@@ -1,9 +1,9 @@
-import {instagramJPEG} from '@/lib/instagramJPEG';
+import {titleFromFileName} from '@/lib/fileTitle';
 import {YouTubeOptions} from '@/components/social/YouTubeOptions';
 import {savePublicationDraft,publishSavedPost,SUPPORTED_PUBLICATION_PLATFORMS,type YouTubePrivacy,type PostDraft} from '@/lib/publicationApi';
 import {publicationSummary} from '@/lib/publicationClient';
 import { useState, useRef, useEffect } from "react";
-import { Upload as UploadIcon, X, Play, Scissors, Type, Share2, CalendarClock, Loader2, ChevronLeft, ChevronRight, Images, Square, RectangleVertical, Smartphone, Monitor } from "lucide-react";
+import { Upload as UploadIcon, X, Play, Scissors, Type, Share2, CalendarClock, Loader2, ChevronLeft, ChevronRight, Images, Smartphone } from "lucide-react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,6 @@ import { useToast } from "@/hooks/use-toast";
 import { useConnectedAccounts } from "@/hooks/useConnectedAccounts";
 import { useUploadVideo, useCreateVideo } from "@/hooks/useVideos";
 import { DateTimePicker } from "@/components/scheduler/DateTimePicker";
-import { compressImage, compressImages } from "@/hooks/useImageCompression";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import {
@@ -35,21 +34,18 @@ const platformIcons: Record<string, typeof InstagramIcon> = {
   facebook: FacebookIcon,
 };
 
-// Instagram aspect ratios with dimensions
-type AspectRatioKey = "1:1" | "4:5" | "9:16" | "16:9";
+// Uploads use the fixed vertical Reels preview.
+type AspectRatioKey = "9:16";
 
 const ASPECT_RATIOS: Record<AspectRatioKey, { 
   label: string; 
   width: number; 
   height: number; 
-  icon: typeof Square;
+  icon: typeof Smartphone;
   description: string;
   tailwindClass: string;
 }> = {
-  "1:1": { label: "Quadrado", width: 1080, height: 1080, icon: Square, description: "Feed", tailwindClass: "aspect-square" },
-  "4:5": { label: "Vertical", width: 1080, height: 1350, icon: RectangleVertical, description: "Feed", tailwindClass: "aspect-[4/5]" },
-  "9:16": { label: "Reels/Stories", width: 1080, height: 1920, icon: Smartphone, description: "Reels/Stories", tailwindClass: "aspect-[9/16]" },
-  "16:9": { label: "Paisagem", width: 1920, height: 1080, icon: Monitor, description: "Horizontal", tailwindClass: "aspect-video" },
+  "9:16": { label: "Reels", width: 1080, height: 1920, icon: Smartphone, description: "Reels", tailwindClass: "aspect-[9/16]" },
 };
 
 // Caption limits for Instagram
@@ -57,11 +53,7 @@ const MAX_CAPTION_LENGTH = 2200;
 
 // The current Supabase Free storage limit applies before a provider receives the video.
 const MAX_VIDEO_SIZE_MB = 50;
-const MAX_IMAGE_SIZE_MB = 10;
 const MAX_VIDEO_SIZE_BYTES = MAX_VIDEO_SIZE_MB * 1024 * 1024;
-const MAX_IMAGE_SIZE_BYTES = MAX_IMAGE_SIZE_MB * 1024 * 1024;
-const MAX_CAROUSEL_IMAGES = 10;
-const LARGE_FILE_WARNING_MB = 500; // Warn user about long upload times
 
 export default function Upload() {
   const [youtubePrivacy,setYouTubePrivacy]=useState<YouTubePrivacy>('private');
@@ -73,8 +65,8 @@ export default function Upload() {
   const [mediaPreviews, setMediaPreviews] = useState<string[]>([]);
   const [mediaType, setMediaType] = useState<"video" | "image" | null>(null);
   const [carouselIndex, setCarouselIndex] = useState(0);
-  const [isCompressing, setIsCompressing] = useState(false);
-  const [selectedRatio, setSelectedRatio] = useState<AspectRatioKey>("1:1");
+  const isCompressing = false;
+  const selectedRatio: AspectRatioKey = "9:16";
   
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -98,13 +90,17 @@ export default function Upload() {
     const generated = (location.state as { generated?: { file?: File; title?: string; description?: string; ratio?: AspectRatioKey } } | null)?.generated;
     if (!generated?.file) return;
 
+    if (!generated.file.type.startsWith('video/')) {
+      navigate('/upload', {replace:true,state:null});
+      return;
+    }
     setMediaFiles([generated.file]);
     setMediaPreviews([URL.createObjectURL(generated.file)]);
-    setMediaType("image");
+    setMediaType("video");
     setCarouselIndex(0);
-    if (generated.title) setTitle(generated.title);
+    setTitle(titleFromFileName(generated.file.name));
     if (generated.description) setDescription(generated.description);
-    if (generated.ratio) setSelectedRatio(generated.ratio);
+
 
     // Clear the state so a refresh does not re-apply it
     navigate("/upload", { replace: true, state: null });
@@ -136,208 +132,34 @@ export default function Upload() {
     }
   };
 
-  const isValidMediaFile = (file: File) => {
-    return file.type.startsWith("video/") || file.type.startsWith("image/");
-  };
-
-  const getMediaType = (file: File): "video" | "image" => {
-    return file.type.startsWith("video/") ? "video" : "image";
-  };
-
-  const validateFileSize = (file: File): { valid: boolean; error?: string; isLarge?: boolean } => {
-    const isVideo = file.type.startsWith("video/");
-    const maxSize = isVideo ? MAX_VIDEO_SIZE_BYTES : MAX_IMAGE_SIZE_BYTES;
-    const maxSizeMB = isVideo ? MAX_VIDEO_SIZE_MB : MAX_IMAGE_SIZE_MB;
-    const fileSizeMB = file.size / (1024 * 1024);
-    
-    if (file.size > maxSize) {
-      return {
-        valid: false,
-        error: `O arquivo é muito grande. Máximo permitido: ${maxSizeMB + 'MB'} para ${isVideo ? 'vídeos' : 'imagens'}.`
-      };
-    }
-    return { valid: true, isLarge: fileSizeMB > LARGE_FILE_WARNING_MB };
-  };
-
-  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []);
-    if (files.length === 0) return;
-
-    // Check if mixing videos and images
-    const hasVideos = files.some(f => f.type.startsWith("video/"));
-    const hasImages = files.some(f => f.type.startsWith("image/"));
-    
-    if (hasVideos && hasImages) {
-      toast({
-        title: "Tipo de mídia inválido",
-        description: "Selecione apenas vídeos ou apenas imagens.",
-        variant: "destructive",
-      });
+  const selectVideo = (files: File[]) => {
+    if (!files.length) return;
+    if (files.length !== 1 || !files[0].type.startsWith('video/')) {
+      toast({title:'Selecione um vídeo',description:'Este upload é exclusivo para Reels. Use um vídeo por vez.',variant:'destructive'});
       return;
     }
-
-    // If video, only allow one
-    if (hasVideos && files.length > 1) {
-      toast({
-        title: "Apenas um vídeo",
-        description: "Selecione apenas um vídeo por vez.",
-        variant: "destructive",
-      });
+    const file=files[0];
+    if (file.size > MAX_VIDEO_SIZE_BYTES) {
+      toast({title:'Arquivo muito grande',description:'Use um vídeo de até 50 MB.',variant:'destructive'});
       return;
     }
-
-    // Check carousel limit for images
-    if (hasImages && files.length > MAX_CAROUSEL_IMAGES) {
-      toast({
-        title: "Limite de imagens",
-        description: `Máximo de ${MAX_CAROUSEL_IMAGES} imagens por carrossel.`,
-        variant: "destructive",
-      });
-      return;
-    }
-
-    // Validate all files
-    let hasLargeFile = false;
-    for (const file of files) {
-      if (!isValidMediaFile(file)) {
-        toast({
-          title: "Arquivo inválido",
-          description: "Por favor, selecione arquivos de vídeo ou imagem.",
-          variant: "destructive",
-        });
-        return;
-      }
-      
-      const sizeValidation = validateFileSize(file);
-      if (!sizeValidation.valid) {
-        toast({
-          title: "Arquivo muito grande",
-          description: sizeValidation.error,
-          variant: "destructive",
-        });
-        return;
-      }
-      if (sizeValidation.isLarge) hasLargeFile = true;
-    }
-
-    // Warn about large files
-    if (hasLargeFile) {
-      toast({
-        title: "Arquivo grande detectado",
-        description: "O upload pode demorar alguns minutos. Por favor, aguarde.",
-      });
-    }
-
-    // Compress images if needed
-    let processedFiles = files;
-    if (hasImages) {
-      setIsCompressing(true);
-      try {
-        processedFiles = await compressImages(files);
-        toast({
-          title: "Imagens otimizadas",
-          description: "Suas imagens foram comprimidas automaticamente.",
-        });
-      } catch (error) {
-        console.error("Compression error:", error);
-      } finally {
-        setIsCompressing(false);
-      }
-    }
-
-    // Set state
-    setMediaFiles(processedFiles);
-    setMediaPreviews(processedFiles.map(f => URL.createObjectURL(f)));
-    setMediaType(getMediaType(processedFiles[0]));
+    pendingDraft.current=null;
+    mediaPreviews.forEach(preview=>URL.revokeObjectURL(preview));
+    setMediaFiles([file]);
+    setMediaPreviews([URL.createObjectURL(file)]);
+    setMediaType('video');
     setCarouselIndex(0);
+    setTitle(titleFromFileName(file.name));
   };
 
-  const handleDrop = async (e: React.DragEvent) => {
-    e.preventDefault();
-    const files = Array.from(e.dataTransfer.files || []);
-    if (files.length === 0) return;
+  const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
+    selectVideo(Array.from(event.target.files || []));
+    event.target.value='';
+  };
 
-    // Reuse same logic
-    const hasVideos = files.some(f => f.type.startsWith("video/"));
-    const hasImages = files.some(f => f.type.startsWith("image/"));
-    
-    if (hasVideos && hasImages) {
-      toast({
-        title: "Tipo de mídia inválido",
-        description: "Selecione apenas vídeos ou apenas imagens.",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    if (hasVideos && files.length > 1) {
-      toast({
-        title: "Apenas um vídeo",
-        description: "Selecione apenas um vídeo por vez.",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    if (hasImages && files.length > MAX_CAROUSEL_IMAGES) {
-      toast({
-        title: "Limite de imagens",
-        description: `Máximo de ${MAX_CAROUSEL_IMAGES} imagens por carrossel.`,
-        variant: "destructive",
-      });
-      return;
-    }
-
-    let hasLargeFile = false;
-    for (const file of files) {
-      if (!isValidMediaFile(file)) {
-        toast({
-          title: "Arquivo inválido",
-          description: "Por favor, selecione arquivos de vídeo ou imagem.",
-          variant: "destructive",
-        });
-        return;
-      }
-      
-      const sizeValidation = validateFileSize(file);
-      if (!sizeValidation.valid) {
-        toast({
-          title: "Arquivo muito grande",
-          description: sizeValidation.error,
-          variant: "destructive",
-        });
-        return;
-      }
-      if (sizeValidation.isLarge) hasLargeFile = true;
-    }
-
-    if (hasLargeFile) {
-      toast({
-        title: "Arquivo grande detectado",
-        description: "O upload pode demorar alguns minutos. Por favor, aguarde.",
-      });
-    }
-
-    let processedFiles = files;
-    if (hasImages) {
-      setIsCompressing(true);
-      try {
-        processedFiles = await compressImages(files);
-        toast({
-          title: "Imagens otimizadas",
-          description: "Suas imagens foram comprimidas automaticamente.",
-        });
-      } catch (error) {
-        console.error("Compression error:", error);
-      } finally {
-        setIsCompressing(false);
-      }
-    }
-
-    setMediaFiles(processedFiles);
-    setMediaPreviews(processedFiles.map(f => URL.createObjectURL(f)));
-    setMediaType(getMediaType(processedFiles[0]));
-    setCarouselIndex(0);
+  const handleDrop = (event: React.DragEvent) => {
+    event.preventDefault();
+    selectVideo(Array.from(event.dataTransfer.files || []));
   };
 
   const handlePlatformToggle = (platformId: string) => {
@@ -428,9 +250,9 @@ export default function Upload() {
 
   const handlePublish = async () => {
     if(!isScheduled&&!REAL_PUBLISH_ENABLED){toast({title:'Publicação bloqueada',description:PUBLICATION_BLOCKED_MESSAGE});return;}
-    if(!validateForm()||!user||!mediaType)return;
-    if(selectedPlatforms.some(platform=>!SUPPORTED_PUBLICATION_PLATFORMS.includes(platform))||mediaType==='image'&&selectedPlatforms.includes('youtube')){
-      toast({title:'Destino incompatível',description:'Use Facebook ou Instagram para imagens; YouTube aceita vídeos.',variant:'destructive'});return;
+    if(!validateForm()||!user||mediaType!=="video")return;
+    if(selectedPlatforms.some(platform=>!SUPPORTED_PUBLICATION_PLATFORMS.includes(platform))){
+      toast({title:'Destino incompatível',description:'Escolha Facebook, Instagram ou YouTube.',variant:'destructive'});return;
     }
     if(selectedPlatforms.includes('youtube')&&youtubeMadeForKids===undefined){
       toast({title:'Público do YouTube',description:'Informe se o conteúdo é feito para crianças.',variant:'destructive'});return;
@@ -441,7 +263,7 @@ export default function Upload() {
       if(!draft){
         const urls:string[]=[];
         for(const original of mediaFiles){
-          const file=mediaType==='image'&&selectedPlatforms.includes('instagram')?await instagramJPEG(original):original;
+          const file=original;
           urls.push(await uploadVideo.mutateAsync(file));
         }
         const video=await createVideo.mutateAsync({file_url:urls[0],title,description:description||null,thumbnail_url:null,duration:null,status:'draft'});
@@ -472,7 +294,7 @@ export default function Upload() {
     setMediaPreviews([]);
     setMediaType(null);
     setCarouselIndex(0);
-    setSelectedRatio("1:1");
+
     setTitle("");
     setDescription("");
     setSelectedPlatforms([]);
@@ -483,6 +305,7 @@ export default function Upload() {
 
   const clearMedia = () => {
     pendingDraft.current=null;
+    setTitle("");
     setMediaFiles([]);
     setMediaPreviews([]);
     setMediaType(null);
@@ -504,7 +327,7 @@ export default function Upload() {
             <span className="gradient-text">Upload</span> de Mídia
           </h1>
           <p className="text-muted-foreground text-sm mt-1">
-            Selecione um vídeo ou até {MAX_CAROUSEL_IMAGES} imagens para carrossel
+            Selecione um vídeo vertical para publicar como Reels
           </p>
         </header>
 
@@ -543,7 +366,7 @@ export default function Upload() {
                   />
                 )}
 
-                {/* Safe zone indicator for Reels/Stories (9:16) */}
+    {/* Safe zone indicator for Reels (9:16) */}
                 {selectedRatio === "9:16" && (
                   <>
                     <div className="absolute inset-x-0 top-0 h-[12%] bg-black/40 pointer-events-none flex items-center justify-center">
@@ -641,7 +464,7 @@ export default function Upload() {
                     ou clique para selecionar
                   </p>
                   <p className="text-xs text-muted-foreground mb-4">
-                    Vídeos: máx. {MAX_VIDEO_SIZE_MB}MB | Imagens: máx. {MAX_IMAGE_SIZE_MB}MB (até {MAX_CAROUSEL_IMAGES} imagens)
+                    Reels • 9:16 • Vídeo de até {MAX_VIDEO_SIZE_MB} MB
                   </p>
                   <Button 
                     variant="outline" 
@@ -658,8 +481,7 @@ export default function Upload() {
               <input
                 ref={fileInputRef}
                 type="file"
-                accept="video/*,image/*"
-                multiple
+                accept="video/*"
                 onChange={handleFileSelect}
                 className="hidden"
               />
@@ -685,40 +507,13 @@ export default function Upload() {
           </div>
         )}
 
-        {/* Aspect Ratio Selector */}
-        {mediaPreviews.length > 0 && (
-          <div>
-            <label className="text-sm font-medium text-foreground mb-3 block">
-              Formato
-            </label>
-            <div className="grid grid-cols-4 gap-2">
-              {(Object.entries(ASPECT_RATIOS) as [AspectRatioKey, typeof ASPECT_RATIOS["1:1"]][]).map(([key, ratio]) => {
-                const Icon = ratio.icon;
-                return (
-                  <button
-                    key={key}
-                    onClick={() => setSelectedRatio(key)}
-                    className={cn(
-                      "flex flex-col items-center gap-1.5 p-3 rounded-xl border-2 transition-all",
-                      selectedRatio === key 
-                        ? "border-primary bg-primary/10" 
-                        : "border-border bg-secondary/30 hover:border-primary/50"
-                    )}
-                  >
-                    <Icon className={cn("w-5 h-5", selectedRatio === key ? "text-primary" : "text-muted-foreground")} />
-                    <span className={cn("text-xs font-medium", selectedRatio === key ? "text-primary" : "text-muted-foreground")}>
-                      {ratio.label}
-                    </span>
-                    <span className="text-[10px] text-muted-foreground">{key}</span>
-                  </button>
-                );
-              })}
-            </div>
-            <p className="text-xs text-muted-foreground mt-2 text-center">
-              {ASPECT_RATIOS[selectedRatio].width} × {ASPECT_RATIOS[selectedRatio].height}px
-            </p>
+        <div className="rounded-xl border border-primary/50 bg-primary/10 p-4" aria-label="Formato da postagem">
+          <div className="flex items-center gap-2 text-primary font-medium">
+            <Smartphone className="w-5 h-5" aria-hidden="true" />
+            <span>Reels • 9:16</span>
           </div>
-        )}
+          <p className="text-xs text-muted-foreground mt-2">Formato fixo. Use um vídeo vertical; o arquivo é enviado no formato original.</p>
+        </div>
 
         {/* Video Details */}
         <div className="space-y-4">

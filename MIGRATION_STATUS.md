@@ -375,6 +375,12 @@ Referências atuais: [limites Free do Storage](https://supabase.com/docs/guides/
 
 Revisão após retorno do usuário, 15/12/2026 11:08 UTC: botão Verificar conexões passou ao vivo novamente para Facebook, Instagram e YouTube; modo Google Em produção e alteração do suporte confirmados pela interface. A reconexão nova não foi confirmada no backend: data de conexão YouTube permaneceu anterior à mudança para produção, não houve chamada a youtube-oauth no intervalo do fluxo e o nonce de 10:57 UTC continuou sem consumo até expirar às 11:07 UTC. A autorização anterior segue funcional e com refresh token; não confundir isso com conclusão do novo consentimento. Zero jobs/postagens e pg_cron ausente. Será necessário reiniciar pelo Perfil e concluir o retorno ao app. Nenhum bloqueio de publicação foi removido.
 
+### Upload pessoal: título do arquivo e Reels fixo
+
+Solicitação implementada: ao selecionar ou arrastar um vídeo, o título inicial usa o nome do arquivo sem a extensão, preservando pontos internos, acentos e underscores, limitado aos 100 caracteres aceitos. O título permanece editável; remover a mídia limpa o campo. Upload em massa reutiliza a mesma regra.
+
+A tela de upload agora aceita somente um vídeo e exibe Reels 9:16 como formato fixo, sem alternativas de feed, paisagem ou Stories. O arquivo original não é recortado nem convertido; a prévia usa o enquadramento vertical. Os publicadores Meta de vídeo já usam REELS/video_reels e não foram alterados. Verificações de nomes e build de homologação passaram; inspeção da interface implantada em conclusão. Flags de publicação permanecem desativadas; nenhum arquivo foi enviado às redes.
+
 ## Contrato futuro com o editor (sem integração complexa)
 
 Depois da migração principal: pasta local de saída com MP4 original e manifesto JSON por item contendo versão do contrato, ID estável, nome do arquivo, SHA-256, MIME/tamanho/duração, título, legenda, destinos por ID de conta, data ISO e fuso. Um importador explícito poderá enviar mídia via upload autorizado e criar rascunhos/lotes no mesmo endpoint idempotente da interface.

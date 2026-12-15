@@ -6,6 +6,7 @@ import {requireRealPublishing} from '@/lib/publishing';
 import {savePublicationDraft,publishSavedPost,SUPPORTED_PUBLICATION_PLATFORMS,type YouTubePrivacy} from '@/lib/publicationApi';
 import {publicationSummary} from '@/lib/publicationClient';
 import {generateVideoThumbnail} from '@/lib/videoThumbnail';
+import {titleFromFileName} from '@/lib/fileTitle';
 import {saveQueueItem,loadQueue,removeQueueItem,clearQueueDB,type StoredQueueItem} from '@/lib/indexedDB';
 
 export interface BulkUploadItem {
@@ -61,7 +62,7 @@ export function useBulkUpload(){
     if(files.some(file=>!file.type.startsWith('video/')||file.size>MAX_FILE_BYTES))return {success:false,error:'Use vídeos de até 50 MB, compatíveis com o armazenamento atual.'};
     const items:BulkUploadItem[]=[];
     for(const file of files){
-      const item:BulkUploadItem={id:crypto.randomUUID(),file,title:file.name.replace(/\.[^/.]+$/,'').replace(/_/g,' ').trim().slice(0,100),
+      const item:BulkUploadItem={id:crypto.randomUUID(),file,title:titleFromFileName(file.name),
         description:'',status:'pending',progress:0,platforms:defaultPlatforms.filter(p=>SUPPORTED_PUBLICATION_PLATFORMS.includes(p)),
         scheduleMode:'scheduled',thumbnailUrl:await generateVideoThumbnail(file),youtubePrivacy:'private'};
       if(owner.current!==ownerId)return {success:false,error:'A sessão mudou. Abra a fila novamente.'};
