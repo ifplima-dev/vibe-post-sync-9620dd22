@@ -19,11 +19,13 @@ export default function BulkUpload() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { data: accounts } = useConnectedAccounts();
   const [showRestoredMessage, setShowRestoredMessage] = useState(false);
+  const [isConfiguring,setIsConfiguring]=useState(false);
   
   const {
     queue,
     progress,
-    isProcessing,
+    isProcessing:processingUploads,
+    isAdding,
     isLoadingQueue,
     addToQueue,
     removeFromQueue,
@@ -34,6 +36,7 @@ export default function BulkUpload() {
     cancelProcessing,
     MAX_VIDEOS,
   } = useBulkUpload();
+  const isProcessing=processingUploads||isAdding||isConfiguring;
 
   const connectedAccounts = accounts?.filter(a => a.is_connected && SUPPORTED_PUBLICATION_PLATFORMS.includes(a.platform)) || [];
 
@@ -68,6 +71,7 @@ export default function BulkUpload() {
 
   const handleDrop = async (e: React.DragEvent) => {
     e.preventDefault();
+    if(isProcessing)return;
     const files = Array.from(e.dataTransfer.files || []);
     if (files.length === 0) return;
 
@@ -125,7 +129,7 @@ export default function BulkUpload() {
         return false;
       }
 
-      if (item.scheduleMode === "scheduled" && item.individualScheduledDate) {
+      if (!item.autoScheduleTimes && item.scheduleMode === "scheduled" && item.individualScheduledDate) {
         const minDate = new Date();
         minDate.setMinutes(minDate.getMinutes() + 5);
         if (brasiliaToUTC(item.individualScheduledDate) < minDate) {
@@ -248,7 +252,8 @@ export default function BulkUpload() {
         )}
 
         {/* Progress panel */}
-        {hasQueue&&<BatchSettings items={queue} disabled={isProcessing} onUpdate={updateItem}/>}
+        {isAdding&&<p role="status" className="text-sm text-muted-foreground">Preparando vídeos e consultando as próximas vagas da Agenda...</p>}
+        {!isLoadingQueue&&<BatchSettings items={queue} disabled={processingUploads||isAdding} onUpdate={updateItem} onBusyChange={setIsConfiguring}/>}
         {hasQueue && (
           <BulkUploadProgress progress={progress} isProcessing={isProcessing} />
         )}
@@ -289,7 +294,7 @@ export default function BulkUpload() {
         )}
 
         {/* Actions */}
-        {isProcessing&&<Button variant="outline" className="w-full" onClick={cancelProcessing}>Pausar fila após a etapa atual</Button>}
+        {processingUploads&&<Button variant="outline" className="w-full" onClick={cancelProcessing}>Pausar fila após a etapa atual</Button>}
         {hasQueue&&<p className="text-xs text-muted-foreground">Até 30 vídeos, 50 MB por arquivo e 1 GB de armazenamento total no plano atual. Mantenha a página aberta até os arquivos serem enviados e os itens salvos na Agenda. Depois, o servidor continua publicando. Pausar interrompe os próximos uploads; os itens já salvos continuam na Agenda.</p>}
         {hasQueue && !isComplete && (
           <div className="space-y-3">

@@ -406,6 +406,14 @@ Frontend publicado no Pages existente, deployment `3729cde4-ab07-44ba-8193-b1e0d
 
 Fontes: [Facebook Reels](https://developers.facebook.com/documentation/video-api/guides/reels-publishing), [cota Instagram](https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/content_publishing_limit), [quota YouTube](https://developers.google.com/youtube/v3/determine_quota_cost), [recursos do canal](https://support.google.com/youtube/answer/9890437), [cron com Vault](https://supabase.com/docs/guides/functions/schedule-functions), [armazenamento Free](https://supabase.com/docs/guides/platform/manage-your-usage/storage-size).
 
+## Continuação automática da Agenda — 15/12/2026
+
+O envio em massa distribui os próximos vídeos automaticamente segundo o padrão salvo por usuário, inicialmente quatro vídeos por dia às 17h, 18h, 19h e 20h de Brasília. É possível escolher três horários ou quatro e editá-los. Cada vídeo conta uma vez, mesmo com Facebook, Instagram e YouTube selecionados. Nenhum post existente é reagendado. A sequência continua após o último horário registrado; se um dia já está cheio, passa ao seguinte. Horários já passados são ignorados. Posts com falha também conservam sua vaga, evitando tratar uma escrita ambígua como espaço livre.
+
+A migração `20261215123025_automatic_daily_schedule` adiciona preferências com RLS por proprietário, prévia somente leitura e inserção atômica com lock por usuário. Todas as funções usam SECURITY INVOKER, search_path vazio e execução negada a anônimos. A prévia considera a Agenda e os itens locais ainda não enviados; a data definitiva é recalculada depois do upload e inserida na mesma transação, para serializar lotes automáticos concorrentes. Retentar o mesmo ID devolve a data original quando o conteúdo coincide; conteúdo divergente ou outro proprietário são recusados. Agendamentos manuais continuam disponíveis e não são reescritos pela automação.
+
+Validação no banco real com rollback: dia 16 completo passou para dia 17 às 17h; reserva local preservada; 30 vídeos distribuídos sem exceder quatro por dia; segunda conta com 30 vídeos sem exceder três por dia; idempotência, conflito de conteúdo, isolamento de preferências/posts e negação a anônimos passaram. Nenhum registro de teste, usuário ou mídia foi mantido e nenhuma rede foi chamada. Tipos passaram e 89 testes locais foram aprovados. Advisors após a migração não acrescentaram alertas aos anteriores. Compilação e conferência do frontend hospedado em andamento.
+
 ## Contrato futuro com o editor (sem integração complexa)
 
 Depois da migração principal: pasta local de saída com MP4 original e manifesto JSON por item contendo versão do contrato, ID estável, nome do arquivo, SHA-256, MIME/tamanho/duração, título, legenda, destinos por ID de conta, data ISO e fuso. Um importador explícito poderá enviar mídia via upload autorizado e criar rascunhos/lotes no mesmo endpoint idempotente da interface.

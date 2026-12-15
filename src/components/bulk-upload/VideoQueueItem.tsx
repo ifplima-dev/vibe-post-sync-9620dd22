@@ -101,13 +101,8 @@ export function VideoQueueItem({ item, index, onRemove, onUpdate, disabled, conn
     individualScheduledDate?: Date;
     platforms: string[];
   }>) => {
-    onUpdate?.(item.id, {
-      title: updates.title ?? localTitle,
-      description: updates.description ?? localDescription,
-      scheduleMode: updates.scheduleMode ?? localScheduleMode,
-      individualScheduledDate: updates.individualScheduledDate ?? localScheduledDate,
-      platforms: updates.platforms ?? localPlatforms,
-    });
+    onUpdate?.(item.id, {...updates,
+      ...('scheduleMode' in updates||'individualScheduledDate' in updates?{autoScheduleTimes:undefined}:{})});
   };
 
   const handleTitleChange = (value: string) => {
@@ -153,7 +148,7 @@ export function VideoQueueItem({ item, index, onRemove, onUpdate, disabled, conn
       return "Publicar agora";
     }
     if (item.individualScheduledDate) {
-      return format(item.individualScheduledDate, "dd/MM HH:mm", { locale: ptBR }) + " (BRT)";
+      return format(item.individualScheduledDate, "dd/MM HH:mm", { locale: ptBR }) + " (BRT)" + (item.autoScheduleTimes&&!item.postId?' • Automático (prévia)':'');
     }
     return null;
   };

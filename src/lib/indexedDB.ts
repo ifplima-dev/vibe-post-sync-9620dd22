@@ -4,7 +4,7 @@ export interface StoredQueueItem {
   title:string;description:string;platforms:string[];scheduleMode:'immediate'|'scheduled';
   individualScheduledDate?:string;thumbnailUrl?:string;status:'pending'|'failed'|'processing';
   error?:string;createdAt:string;fileUrl?:string;postId?:string;
-  youtubePrivacy?:'private'|'unlisted'|'public';youtubeMadeForKids?:boolean;
+  youtubePrivacy?:'private'|'unlisted'|'public';youtubeMadeForKids?:boolean;autoScheduleTimes?:number[];
 }
 function openDB():Promise<IDBDatabase>{return new Promise((resolve,reject)=>{
   const request=indexedDB.open(DB_NAME,DB_VERSION);

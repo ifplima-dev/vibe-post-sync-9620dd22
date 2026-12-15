@@ -57,6 +57,22 @@ export type Database = {
         }
         Relationships: []
       }
+      auto_schedule_settings: {
+        Row: {
+          daily_times: number[]
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          daily_times?: number[]
+          user_id: string
+        }
+        Update: {
+          daily_times?: number[]
+          user_id?: string
+        }
+        Relationships: []
+      }
       comments: {
         Row: {
           author_name: string | null
@@ -522,6 +538,12 @@ export type Database = {
           user_id: string
         }[]
       }
+      preview_auto_schedule: {
+        Args: { p_count: number; p_reserved?: string[]; p_times: number[] }
+        Returns: {
+          scheduled_date: string
+        }[]
+      }
       release_publication_tick: {
         Args: { p_owner: string }
         Returns: undefined
@@ -537,9 +559,20 @@ export type Database = {
         }
         Returns: Json
       }
+      save_auto_scheduled_post: {
+        Args: { p_draft: Json; p_times: number[] }
+        Returns: {
+          id: string
+          scheduled_date: string
+        }[]
+      }
       socialhub_storage_usage_bytes: {
         Args: Record<PropertyKey, never>
         Returns: number
+      }
+      valid_daily_schedule_times: {
+        Args: { p_times: number[] }
+        Returns: boolean
       }
     }
     Enums: {
