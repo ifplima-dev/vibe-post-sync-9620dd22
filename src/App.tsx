@@ -29,9 +29,9 @@ const App = () => (
           <Toaster />
           <Sonner />
           <BrowserRouter>
-            {!REAL_PUBLISH_ENABLED && (
+            {(
               <div role="status" className="sticky top-0 z-50 border-b border-primary/20 bg-background px-4 py-2 text-center text-sm text-muted-foreground">
-                Homologação — publicações reais bloqueadas.
+                {REAL_PUBLISH_ENABLED?'Uso pessoal — publicações habilitadas em Facebook, Instagram e YouTube.':'Homologação — publicações reais bloqueadas.'}
               </div>
             )}
             <Routes>

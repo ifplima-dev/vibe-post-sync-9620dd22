@@ -1,6 +1,6 @@
 import {titleFromFileName} from '@/lib/fileTitle';
 import {YouTubeOptions} from '@/components/social/YouTubeOptions';
-import {savePublicationDraft,publishSavedPost,SUPPORTED_PUBLICATION_PLATFORMS,type YouTubePrivacy,type PostDraft} from '@/lib/publicationApi';
+import {savePublicationDraft,publishSavedPost,ensureUploadCapacity,SUPPORTED_PUBLICATION_PLATFORMS,type YouTubePrivacy,type PostDraft} from '@/lib/publicationApi';
 import {publicationSummary} from '@/lib/publicationClient';
 import { useState, useRef, useEffect } from "react";
 import { Upload as UploadIcon, X, Play, Scissors, Type, Share2, CalendarClock, Loader2, ChevronLeft, ChevronRight, Images, Smartphone } from "lucide-react";
@@ -261,6 +261,7 @@ export default function Upload() {
     try {
       let draft=pendingDraft.current;
       if(!draft){
+        await ensureUploadCapacity(mediaFiles);
         const urls:string[]=[];
         for(const original of mediaFiles){
           const file=original;
@@ -512,7 +513,7 @@ export default function Upload() {
             <Smartphone className="w-5 h-5" aria-hidden="true" />
             <span>Reels • 9:16</span>
           </div>
-          <p className="text-xs text-muted-foreground mt-2">Formato fixo. Use um vídeo vertical; o arquivo é enviado no formato original.</p>
+          <p className="text-xs text-muted-foreground mt-2">Formato fixo. Use um vídeo vertical; o arquivo é enviado no formato original. Facebook: público.</p>
         </div>
 
         {/* Video Details */}

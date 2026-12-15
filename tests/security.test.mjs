@@ -6,6 +6,20 @@ import { validateRedirect } from '../supabase/functions/_shared/oauth.ts';
 const userId = '11111111-1111-4111-8111-111111111111';
 const service = 'test-service-secret';
 const cron = 'test-cron-secret-at-least-32-characters';
+
+test('cron accepts a secret against its SHA256 verifier but never accepts the verifier as a bearer credential',async()=>{
+  const hash=Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(cron))).toString('hex');
+  const app=setup({scheduler:true},{SOCIALHUB_CRON_SECRET:undefined,SOCIALHUB_CRON_SECRET_SHA256:hash});
+  assert.equal((await app.handler(request({},cron))).status,200);
+  assert.equal((await app.handler(request({},hash))).status,403);
+  assert.equal(app.effects(),1);assert.equal(app.calls.length,0);
+});
+test('enabling publication leaves comment writes disabled and enforces the configured personal owner',async()=>{
+  const comments=setup({}, {SOCIALHUB_ALLOW_REAL_PUBLISH:'true'});
+  assert.equal((await comments.handler(request({action:'reply'}))).status,403);
+  const publish=setup({publish:true},{SOCIALHUB_ALLOW_REAL_PUBLISH:'true',SOCIALHUB_PUBLISH_OWNER_ID:'different-owner'});
+  assert.equal((await publish.handler(request())).status,403);assert.equal(publish.effects(),0);
+});
 const values = { SUPABASE_URL: 'https://test.invalid', SUPABASE_ANON_KEY: 'test-public',
   SUPABASE_SERVICE_ROLE_KEY: service, SOCIALHUB_CRON_SECRET: cron,
   SOCIALHUB_APP_ORIGINS: 'http://localhost:8080,https://studio.example' };

@@ -13,6 +13,9 @@ const input=(platform='facebook',extra={})=>({userId:owner,requestId:'request-1'
   mediaType:'video',title:'Video title',description:'Description',youtubePrivacy:'public',youtubeMadeForKids:false,...extra});
 const json=(value,status=200,headers={})=>Response.json(value,{status,headers});
 class FakeStore {
+  quotaAllowed=true;quotaCalls=[];
+  async reserveQuota(...args){this.quotaCalls.push(args);return {allowed:this.quotaAllowed,retryAt:'2026-12-16T00:00:00Z'};}
+  async releaseQuota(){}
   jobs=[]; updates=[]; failReceipt=false;
   accountData={id:'account',user_id:owner,is_connected:true,access_token:'fake-access',refresh_token:'fake-refresh',
     token_expires_at:'2099-01-01T00:00:00Z',page_id:'12345',instagram_account_id:'67890',platform_username:'Chosen account'};
@@ -51,11 +54,29 @@ function harness(route) {
       if(parsed.pathname.endsWith('/channels'))return json({items:[{id:'12345',snippet:{title:'Chosen channel'}}]});
       if(parsed.searchParams.get('fields')==='id,name')return json({id:'12345',name:'Chosen Page'});
       if(parsed.searchParams.get('fields')==='id,username')return json({id:'67890',username:'Chosen Instagram'});
+      if(parsed.pathname.endsWith('/content_publishing_limit'))return json({data:[{quota_usage:0,config:{quota_total:50,quota_duration:86400}}]});
       return route(String(url),options,store);
     }};
   return {store,rt,calls,advance:ms=>{now+=ms;},step:raw=>publicationStep(raw,store,rt)};
 }
 const imageInput=(extra={})=>input('facebook',{videoUrl:source.replace('.mp4','.jpg'),mediaType:'image',...extra});
+
+test('quota exhaustion preserves the job and performs no provider write until capacity returns',async()=>{
+  let writes=0;const h=harness(()=>{writes++;return json({id:'photo1'});});
+  await h.step(imageInput());h.store.quotaAllowed=false;
+  const waiting=await h.step(imageInput());assert.equal(waiting.status,'processing');assert.equal(waiting.code,'quota_wait');assert.equal(writes,0);
+  await h.step(imageInput());assert.equal(writes,0);
+  h.advance(86400001);h.store.quotaAllowed=true;
+  assert.equal((await h.step(imageInput())).success,true);assert.equal(writes,1);
+});
+test('expired connection cannot erase an unresolved write intent and cause a duplicate',async()=>{
+  let writes=0;const h=harness(()=>{writes++;throw Error('lost reply');});
+  await h.step(imageInput());await h.step(imageInput());
+  const intent=h.store.jobs[0].pending_action;assert.ok(intent);
+  h.store.accountData.is_connected=false;
+  const result=await h.step(imageInput({retry:true}));assert.equal(result.status,'uncertain');assert.equal(h.store.jobs[0].pending_action,intent);
+  h.store.accountData.is_connected=true;await h.step(imageInput({retry:true}));assert.equal(writes,1);
+});
 
 test('owned sources, supported destinations and explicit YouTube audience are required before effects',()=>{
   for(const raw of [input('tiktok'),input('youtube',{youtubeMadeForKids:undefined}),input('youtube',{youtubePrivacy:undefined}),

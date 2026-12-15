@@ -9,7 +9,7 @@ export type PublicationResult = {
 type Invocation = (body: {postId: string; retry: boolean; action?: string}) => Promise<{data: unknown; error: unknown}>;
 export function publicationSummary(result: PublicationResult): string {
   return result.platforms.map(item=>{
-    const status=item.status==='published'?'publicado':item.status==='processing'?'em processamento':
+    const status=item.status==='published'?'publicado':item.status==='processing'?(item.code==='quota_wait'?'aguardando cota':'em processamento'):
       item.status==='uncertain'?'aguarda conferência na rede':item.status==='cancelled'?'interrompido':item.error||'falhou';
     const visibility=item.platform==='youtube'&&item.visibility?` (${({private:'privado',unlisted:'não listado',public:'público'} as Record<string,string>)[item.visibility]||item.visibility})`:'';
     return `${item.platform}: ${status}${visibility}`;

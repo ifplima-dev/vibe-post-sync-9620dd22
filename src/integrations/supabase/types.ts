@@ -275,6 +275,58 @@ export type Database = {
         }
         Relationships: []
       }
+      publication_quota_slots: {
+        Row: {
+          destination: string
+          expires_at: string
+          job_id: string
+          platform: string
+          reserved_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          destination: string
+          expires_at?: string
+          job_id: string
+          platform: string
+          reserved_at?: string
+        }
+        Update: {
+          destination?: string
+          expires_at?: string
+          job_id?: string
+          platform?: string
+          reserved_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "publication_quota_slots_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: true
+            referencedRelation: "publication_jobs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      publication_scheduler_lock: {
+        Row: {
+          id: boolean
+          lease_owner: string | null
+          lease_until: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          id?: boolean
+          lease_owner?: string | null
+          lease_until?: string | null
+        }
+        Update: {
+          id?: boolean
+          lease_owner?: string | null
+          lease_until?: string | null
+        }
+        Relationships: []
+      }
       scheduled_posts: {
         Row: {
           created_at: string
@@ -461,6 +513,33 @@ export type Database = {
           isOneToOne: false
           isSetofReturn: true
         }
+      }
+      claim_publication_tick: { Args: { p_owner: string }; Returns: boolean }
+      list_due_publications: {
+        Args: { p_limit?: number; p_owner?: string }
+        Returns: {
+          id: string
+          user_id: string
+        }[]
+      }
+      release_publication_tick: {
+        Args: { p_owner: string }
+        Returns: undefined
+      }
+      reserve_publication_quota: {
+        Args: {
+          p_destination: string
+          p_job: string
+          p_limit: number
+          p_platform: string
+          p_usage: number
+          p_user: string
+        }
+        Returns: Json
+      }
+      socialhub_storage_usage_bytes: {
+        Args: Record<PropertyKey, never>
+        Returns: number
       }
     }
     Enums: {

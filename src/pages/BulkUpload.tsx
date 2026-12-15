@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { REAL_PUBLISH_ENABLED, PUBLICATION_BLOCKED_MESSAGE } from "@/lib/publishing";
 import { SUPPORTED_PUBLICATION_PLATFORMS } from "@/lib/publicationApi";
 import { brasiliaToUTC } from "@/lib/timezone";
+import {BatchSettings} from '@/components/bulk-upload/BatchSettings';
 
 export default function BulkUpload() {
   const { toast } = useToast();
@@ -247,6 +248,7 @@ export default function BulkUpload() {
         )}
 
         {/* Progress panel */}
+        {hasQueue&&<BatchSettings items={queue} disabled={isProcessing} onUpdate={updateItem}/>}
         {hasQueue && (
           <BulkUploadProgress progress={progress} isProcessing={isProcessing} />
         )}
@@ -288,7 +290,7 @@ export default function BulkUpload() {
 
         {/* Actions */}
         {isProcessing&&<Button variant="outline" className="w-full" onClick={cancelProcessing}>Pausar fila após a etapa atual</Button>}
-        {hasQueue&&<p className="text-xs text-muted-foreground">Vídeos de até 50 MB. Pausar ou limpar a lista não remove conteúdo já aceito pela rede; os envios iniciados permanecem na Agenda.</p>}
+        {hasQueue&&<p className="text-xs text-muted-foreground">Até 30 vídeos, 50 MB por arquivo e 1 GB de armazenamento total no plano atual. Mantenha a página aberta até os arquivos serem enviados e os itens salvos na Agenda. Depois, o servidor continua publicando. Pausar interrompe os próximos uploads; os itens já salvos continuam na Agenda.</p>}
         {hasQueue && !isComplete && (
           <div className="space-y-3">
             {/* Summary */}

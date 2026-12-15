@@ -5,6 +5,16 @@ import { PublicationFault, type Account, type JobPatch, type Platform, type Publ
 export function makePublicationStore(): PublicationStore {
   const client = createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
   return {
+    async reserveQuota(jobId,userId,platform,destination,limit,usage){
+      const {data,error}=await client.rpc('reserve_publication_quota',{p_job:jobId,p_user:userId,p_platform:platform,
+        p_destination:destination,p_limit:limit,p_usage:usage});
+      if(error||!data)throw new PublicationFault('database_unavailable');
+      return data as {allowed:boolean;retryAt?:string};
+    },
+    async releaseQuota(jobId){
+      const {error}=await client.from('publication_quota_slots').delete().eq('job_id',jobId);
+      if(error)throw new PublicationFault('database_unavailable');
+    },
     async getOrCreate(userId: string,input: PublicationInput,hash: string) {
       const {error:insertError}=await client.from('publication_jobs').upsert({user_id:userId,
         platform:input.platform,request_key:input.requestId,payload_hash:hash,request_payload:input},

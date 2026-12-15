@@ -31,6 +31,8 @@ export interface PublicationStore {
   release(id: string, lease: string): Promise<void>;
   account(userId: string, platform: Platform): Promise<Account>;
   updateAccount(id: string, userId: string, patch: Partial<Account>): Promise<void>;
+  reserveQuota(jobId: string,userId: string,platform: Platform,destination: string,limit: number,usage: number): Promise<{allowed:boolean;retryAt?:string}>;
+  releaseQuota(jobId: string): Promise<void>;
 }
 export type PublicationRuntime = {
   fetch: typeof fetch; env: (name: string) => string | undefined; now: () => number;
@@ -66,6 +68,7 @@ const messages: Record<string, string> = {
   channel_selection_required: 'Selecione somente o canal desejado na autorização do YouTube e reconecte a conta.',
   cancelled: 'O envio foi interrompido antes da próxima etapa. Conteúdo já aceito pela rede pode precisar ser removido nela.',
   platform_not_enabled: 'A publicação nesta rede ainda não foi liberada neste ambiente.',
+  quota_wait: 'Aguardando disponibilidade na cota da rede. O envio permanece na fila.',
 };
 export class PublicationFault extends Error {
   code: string; uncertain: boolean; retryable: boolean;

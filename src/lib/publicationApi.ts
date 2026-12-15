@@ -1,9 +1,22 @@
 import { supabase } from '@/integrations/supabase/client';
 import { requireRealPublishing } from './publishing';
-import { runPublication, type PublicationResult } from './publicationClient';
+import { runPublication, publicationResult, type PublicationResult } from './publicationClient';
 
 export const SUPPORTED_PUBLICATION_PLATFORMS=['facebook','instagram','youtube'];
 export type YouTubePrivacy='private'|'unlisted'|'public';
+export async function ensureUploadCapacity(files:{size:number}[]){
+  const {data,error}=await supabase.functions.invoke('social-health',{body:{capacityOnly:true}});
+  const remaining=data?.storage?.remainingBytes;
+  if(error||!Number.isSafeInteger(remaining)||remaining<0)throw new Error('Não foi possível conferir o espaço. Tente novamente antes de enviar.');
+  const bytes=files.reduce((total,file)=>total+file.size,0);
+  if(bytes>remaining)throw new Error(`O lote precisa de ${Math.ceil(bytes/1000000)} MB; restam ${Math.floor(remaining/1000000)} MB no limite de armazenamento atual. Reduza o lote ou o tamanho dos vídeos.`);
+}
+export async function resumeSavedPost(postId:string){
+  requireRealPublishing();
+  const {data,error}=await supabase.functions.invoke('publish-scheduled-post',{body:{postId,retry:true}});
+  if(error)throw new Error('Não foi possível retomar. Confira os resultados na Agenda.');
+  return publicationResult(data);
+}
 export type PostDraft={
   id: string; user_id: string; video_file_url: string; video_name: string;
   title: string; description: string|null; platforms: string[]; scheduled_date: string;

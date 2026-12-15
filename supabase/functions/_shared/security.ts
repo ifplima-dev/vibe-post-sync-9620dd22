@@ -42,7 +42,15 @@ export function secureHandler(
       let authenticatedId: string | undefined;
       if (options.scheduler) {
         const cronSecret = rt.env('SOCIALHUB_CRON_SECRET');
-        if (!cronSecret || cronSecret.length < 32 || token !== cronSecret) return fail('Acesso restrito ao cron.', 403);
+        const expectedHash=rt.env('SOCIALHUB_CRON_SECRET_SHA256');
+        let valid=!!cronSecret&&cronSecret.length>=32&&token===cronSecret;
+        if(!valid&&expectedHash&&/^[a-f0-9]{64}$/.test(expectedHash)&&token.length>=32&&token.length<=256){
+          const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token));
+          const actual=Array.from(new Uint8Array(bytes)).map(value=>value.toString(16).padStart(2,'0')).join('');
+          let different=0;for(let i=0;i<64;i++)different|=actual.charCodeAt(i)^expectedHash.charCodeAt(i);
+          valid=different===0;
+        }
+        if(!valid)return fail('Acesso restrito ao cron.',403);
       } else if (!internal) {
         const base = rt.env('SUPABASE_URL');
         const key = rt.env('SUPABASE_ANON_KEY') ?? rt.env('SUPABASE_PUBLISHABLE_KEY');
@@ -69,9 +77,12 @@ export function secureHandler(
       if (internal && (typeof body.userId !== 'string' || !body.userId)) return fail('Proprietário obrigatório.', 400);
       // Also block comment replies/deletes/hiding during migration.
       const writesComment = ['reply', 'delete', 'hide'].includes(String(body.action));
-      if ((options.publish || writesComment) && rt.env('SOCIALHUB_ALLOW_REAL_PUBLISH') !== 'true') {
+      if ((options.publish && rt.env('SOCIALHUB_ALLOW_REAL_PUBLISH') !== 'true') ||
+          (writesComment && rt.env('SOCIALHUB_ALLOW_COMMENT_WRITES') !== 'true')) {
         return fail('Publicação real e ações sociais de escrita bloqueadas na homologação.', 403);
       }
+      const publishOwner=rt.env('SOCIALHUB_PUBLISH_OWNER_ID');
+      if(options.publish&&!options.scheduler&&publishOwner&&body.userId!==publishOwner)return fail('Publicação restrita ao proprietário deste SocialHub.',403);
       if (options.publish && !options.scheduler && body.videoUrl) {
         try {
           validateOwnedMediaURL(body.videoUrl, String(body.userId), rt.env('SUPABASE_URL') ?? '');

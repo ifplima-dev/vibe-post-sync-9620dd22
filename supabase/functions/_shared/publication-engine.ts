@@ -3,6 +3,7 @@ import { normalizePublication, mediaInfo } from './publication-media.ts';
 import { liveAccount, verifyDestination } from './publication-accounts.ts';
 import { metaPublished, stepMeta } from './publication-meta.ts';
 import { reconcileYouTube, stepYouTube } from './publication-youtube.ts';
+import {instagramQuota} from './publication-limits.ts';
 
 export async function publicationStep(raw: Record<string,unknown>,store: PublicationStore,rt: PublicationRuntime) {
   const userId=String(raw.userId||''),base=rt.env('SUPABASE_URL')||'';
@@ -16,10 +17,18 @@ export async function publicationStep(raw: Record<string,unknown>,store: Publica
   if(existing.status==='published'||existing.status==='cancelled')return receipt(existing);
   const lease=crypto.randomUUID(),job=await store.claim(existing.id,userId,lease);
   if(!job)return {...receipt(existing),status:'processing',success:false,retryAfterMs:2000};
+  let attemptedWrite=false;
   const ctx: PublicationContext={job,account:undefined as unknown as PublicationContext['account'],rt,
     async save(patch: JobPatch){ctx.job=await store.save(job.id,lease,patch);},
     async write<T>(action: string,operation:()=>Promise<T>,result:(value:T)=>JobPatch) {
+      if(['ig_publish','fb_finish','fb_photo','fb_feed','yt_session'].includes(action)){
+        const quota=input.platform==='instagram'?await instagramQuota(ctx.account,rt):{limit:input.platform==='youtube'?100:30,usage:0};
+        const slot=await store.reserveQuota(job.id,userId,input.platform,ctx.job.provider_state.destination!,quota.limit,quota.usage);
+        if(!slot.allowed){await ctx.save({status:'processing',error_code:'quota_wait',retryable:true,
+          provider_state:{...ctx.job.provider_state,nextCheckAt:slot.retryAt||new Date(rt.now()+3600000).toISOString()}});return;}
+      }
       await ctx.save({pending_action:action});
+      attemptedWrite=true;
       const value=await operation();
       await ctx.save({...result(value),pending_action:null,error_code:null,retryable:false});
     },
@@ -65,9 +74,11 @@ export async function publicationStep(raw: Record<string,unknown>,store: Publica
     if(input.platform==='youtube')await stepYouTube(ctx);else await stepMeta(ctx);
   } catch(error) {
     const fault=error instanceof PublicationFault?error:new PublicationFault('provider_unavailable',!!ctx.job.pending_action,true);
-    const status=fault.uncertain?'uncertain':fault.retryable&&!ctx.job.pending_action&&fault.code==='provider_unavailable'?'processing':'failed';
+    const uncertain=fault.uncertain||!!ctx.job.pending_action&&!attemptedWrite;
+    const status=uncertain?'uncertain':fault.retryable&&!ctx.job.pending_action&&fault.code==='provider_unavailable'?'processing':'failed';
+    if(!uncertain&&input.platform!=='youtube')await store.releaseQuota(job.id);
     await ctx.save({status,error_code:fault.code,retryable:fault.retryable,
-      ...(fault.uncertain?{}:{pending_action:null})});
+      ...(uncertain?{}:{pending_action:null})});
   } finally {await store.release(job.id,lease);}
   return receipt(ctx.job);
 }
