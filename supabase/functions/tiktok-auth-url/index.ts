@@ -26,13 +26,8 @@ Deno.serve(secureHandler(async (req) => {
       throw new Error("redirectUri é obrigatório");
     }
 
-    // TikTok OAuth 2.0 scopes
-    // user.info.basic - Basic user info
-    // video.upload - Upload videos (requires approval)
-    // video.publish - Publish videos (requires approval)
-    const scopes = "user.info.basic,video.upload,video.publish";
-
-    // Generate a random state for security (we'll use "tiktok" as platform identifier)
+    // Connection only: do not request content posting permissions.
+    const scopes = "user.info.basic";
 
     // Build TikTok authorization URL
     const params = new URLSearchParams({

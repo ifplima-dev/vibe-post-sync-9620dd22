@@ -68,6 +68,7 @@ test('configured OAuth entrypoints bind the nonce and generate exact provider ca
     assert.equal(auth.searchParams.get('state'), body.state);
     assert.match(body.state, new RegExp(`^${p.platform}_`));
     if (p.name === 'meta') assert.equal(auth.pathname, '/v25.0/dialog/oauth');
+    if (p.name === 'tiktok') assert.equal(auth.searchParams.get('scope'), 'user.info.basic');
     assert.equal(JSON.stringify(body).includes('test-client-secret-not-real'), false);
     assert.equal(stored.length, 1);
     assert.equal(stored[0].user_id, userId);

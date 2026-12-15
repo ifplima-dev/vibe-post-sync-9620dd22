@@ -343,7 +343,7 @@ export function ConnectAccountDialog({ open, onOpenChange, platform }: ConnectAc
                 </li>
                 <li className="flex items-center gap-2">
                   <span className="w-1.5 h-1.5 rounded-full bg-primary" />
-                  Publicar vídeos em sua conta
+                  Identificar a conta conectada pelo nome do perfil
                 </li>
               </ul>
             </div>

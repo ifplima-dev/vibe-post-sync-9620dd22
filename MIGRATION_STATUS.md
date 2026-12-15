@@ -115,6 +115,16 @@ As seis credenciais de aplicativos sociais não estão cadastradas nas secrets d
 
 Referências para a próxima execução: [Google OAuth Web Server](https://developers.google.com/identity/protocols/oauth2/web-server), [versões Meta](https://developers.facebook.com/docs/graph-api/changelog/versions), [TikTok Login Kit Web](https://developers.tiktok.com/docs/en/login-kit-web).
 
+### Preparação TikTok: conexão somente de perfil
+
+O usuário solicitou conectar **@vocesabecomo00** e entrou pessoalmente no TikTok for Developers. Foi criada a organização privada **SocialHub**, ID `7719305771456054293`, tendo a conta do usuário como proprietária, sem convidados. A página Manage apps já contém um aplicativo individual **Social Midia**, ID `7581855221291419660`; foi solicitada a preferência entre criar um SocialHub separado e reaproveitar esse aplicativo. O app existente ainda não foi alterado.
+
+O fluxo foi limitado ao escopo `user.info.basic`, sem `video.upload`/`video.publish`. O callback consulta somente `open_id,display_name`, campos permitidos pelo escopo básico; `username` exigiria `user.info.profile`, conforme a [referência TikTok](https://developers.tiktok.com/docs/en/tiktok-api-v2-get-user-info). A leitura de perfil deve retornar sucesso e o mesmo `open_id` do token. Perfil indisponível, sujeito divergente, token/refresh ausentes, validade inválida e escopo básico negado agora impedem marcar a conta conectada. Foi removido o fallback que usava `open_id` como nome após falha do perfil, assim como o log da resposta completa do token. A gravação confirma uma linha do usuário/plataforma atualizada.
+
+As ferramentas Supabase voltaram a responder nesta etapa: `tiktok-auth-url` implantada como versão 10 e `tiktok-oauth` como versão 9, ambas `ACTIVE` e `verify_jwt=false`, preservando a autenticação própria. Evidência das fontes/bundles: `tiktok-profile-update-manifest.json`. Os 46 testes locais passaram, incluindo oito casos de contrato/identidade TikTok com transporte simulado; typecheck e build de staging passaram. O aviso conhecido do chunk principal ~875 KB permanece.
+
+Plano de integração: aplicativo em [Sandbox](https://developers.tiktok.com/docs/en/add-a-sandbox), Login Kit Web, callback `https://socialhub-staging.pages.dev/auth/callback`, somente a conta de teste escolhida. Não contratar produto, adicionar Content Posting API, solicitar escopos de publicação ou submeter produção nesta etapa. Credenciais privadas devem ser preenchidas diretamente no Supabase pelo usuário quando o aplicativo estiver definido. Não houve consentimento TikTok ou troca de tokens reais; a conta ainda está desconectada. Publicações seguem bloqueadas.
+
 | Item | Evidência / estado |
 |---|---|
 | Origem | `ifplima-dev/vibe-post-sync-9620dd22`, público na consulta ao GitHub |
@@ -162,8 +172,8 @@ As migrações reconstruíram o esquema vazio e passaram nos testes descritos ac
 | `meta-webhook` | Recebe comentários; passou a exigir assinatura HMAC do corpo original e não registrar payload completo/token de verificação |
 | `save-manual-token` | Inspeciona permissões e resolve token de página; passou a exigir dono autenticado; conferir app emissor e logs antes de produção |
 | `process-scheduled-posts` | Invoca provedores e atualiza fila; secret dedicado do cron, bloqueio padrão, claim condicional, recibos e sucesso total preparados |
-| `tiktok-auth-url` | Solicita `user.info.basic,video.upload,video.publish`; state persistido e origem restrita preparados |
-| `tiktok-oauth` | Troca código, lê perfil e salva tokens; sem renovação automática completa nem publicação implementada |
+| `tiktok-auth-url` | Solicita somente `user.info.basic`; configuração validada antes de persistir state, origem restrita |
+| `tiktok-oauth` | Só salva após validar token, escopo básico, validade e identidade correspondente; sem renovação automática completa nem publicação implementada |
 | `youtube-auth-url` | `youtube.upload`, `youtube.readonly`, perfil; removido callback fixo do Lovable |
 | `youtube-oauth` | Troca código, lê canal e persiste conexão; callback configurável e state preparado |
 | `youtube-publish` | Renova token e usa upload resumível, mas ainda carrega todo o vídeo em memória; autenticação, bloqueio e restrição de origem da mídia preparados |
@@ -266,7 +276,7 @@ No aplicativo atual foram feitos somente ajustes pontuais: metadados SocialHub, 
 |---|---|
 | `npm ci --ignore-scripts --no-audit --no-fund` | Concluído; nenhum script de instalação executado |
 | `npm run typecheck` | Passou para frontend e configuração Vite |
-| `npm test` | 38 testes passaram: auth/dono/cron, bloqueios, assinatura, mídia, redirects/state, IA sem provedor, entradas OAuth simuladas e resolução segura da Página Meta escolhida; não equivale a integração Meta concluída |
+| `npm test` | 46 testes passaram: auth/dono/cron, bloqueios, assinatura, mídia, redirects/state, IA sem provedor, entradas OAuth simuladas, Página Meta e validação de identidade TikTok; não equivale a integração TikTok real concluída |
 | Sintaxe das fontes Edge via compilador TS | 16 fontes verificadas, zero erros sintáticos; não equivale a `deno check` ou implantação |
 | `npm run build` | Passou com Vite 5.4.21; warning de chunk principal ~875 KB, otimização pendente |
 | `npm run lint` | Estado final e base original: 24 erros / 12 warnings, sem aumento; base medida em 115 arquivos de HEAD sem alterá-lo. São principalmente `any`, interfaces vazias, import require e warnings de hooks/Fast Refresh |
