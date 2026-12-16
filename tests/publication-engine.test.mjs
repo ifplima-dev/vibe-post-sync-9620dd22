@@ -155,6 +155,40 @@ test('Facebook Reels are not marked published until its publishing phase complet
   assert.equal((await h.step(i)).success,false);assert.equal(finished,1);
   h.advance(15000);phase='published';assert.equal((await h.step(i)).success,true);
 });
+test('Facebook hosted upload is finalized before processing starts, and completed spelling confirms the same video',async()=>{
+  let starts=0,uploads=0,finishes=0,confirmed=false;
+  const h=harness((url,options)=>{
+    if(url.endsWith('/video_reels')){
+      if(options.body.get('upload_phase')==='start'){starts++;return json({video_id:'100',upload_url:'https://rupload.facebook.com/video-upload/v25.0/100'});}
+      assert.equal(options.body.get('video_id'),'100');finishes++;return json({success:true});
+    }
+    if(url.includes('rupload.facebook.com')){uploads++;return json({success:true});}
+    return json({status:{video_status:confirmed?'ready':'upload_complete',uploading_phase:{status:'completed'},
+      processing_phase:{status:confirmed?'completed':'not_started'},publishing_phase:{status:confirmed?'completed':'not_started',publish_status:confirmed?'published':'draft'}}});
+  });
+  const i=input();await h.step(i);await h.step(i);await h.step(i);h.advance(15000);
+  await h.step(i);assert.equal(h.store.jobs[0].phase,'fb_finish');
+  await h.step(i);assert.equal(finishes,1);h.advance(15000);
+  assert.equal((await h.step(i)).status,'processing');
+  confirmed=true;h.advance(15000);assert.equal((await h.step(i)).postId,'100');
+  await h.step(i);assert.deepEqual({starts,uploads,finishes},{starts:1,uploads:1,finishes:1});
+});
+
+test('Facebook continues observing a completed upload beyond five polls without starting another upload or repeating finish',async()=>{
+  let finishes=0;
+  const h=harness((url,options)=>{
+    if(url.endsWith('/video_reels')){
+      if(options.body.get('upload_phase')==='start')return json({video_id:'100',upload_url:'https://rupload.facebook.com/video-upload/v25.0/100'});
+      finishes++;return json({success:true});
+    }
+    if(url.includes('rupload.facebook.com'))return json({success:true});
+    return json({status:{video_status:'processing',uploading_phase:{status:'complete'},processing_phase:{status:'in_progress'},publishing_phase:{status:'in_progress'}}});
+  });
+  const i=input();await h.step(i);await h.step(i);await h.step(i);h.advance(15000);await h.step(i);await h.step(i);
+  for(let p=0;p<6;p++){h.advance(15000);assert.equal((await h.step(i)).status,'processing');}
+  assert.equal(finishes,1);assert.equal(h.store.jobs[0].provider_state.polls,6);
+});
+
 test('HTTP 200 with success false cannot count as an accepted Facebook upload',async()=>{
   const h=harness(url=>url.endsWith('/video_reels')?json({video_id:'100',upload_url:'https://rupload.facebook.com/video-upload/v25.0/100'}):json({success:false}));
   const i=input();await h.step(i);await h.step(i);assert.equal((await h.step(i)).status,'uncertain');

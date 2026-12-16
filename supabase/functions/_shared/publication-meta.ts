@@ -13,9 +13,11 @@ export async function graph(rt: PublicationRuntime,token: string,path: string,bo
 }
 async function wait(ctx: PublicationContext,seconds: number) {
   const polls=(ctx.job.provider_state.polls||0)+1;
-  await ctx.save({status:polls>=5?'uncertain':'processing',error_code:polls>=5?'processing_timeout':null,retryable:polls>=5,
+  const limit=ctx.job.platform==='facebook'?60:5;
+  await ctx.save({status:polls>=limit?'uncertain':'processing',error_code:polls>=limit?'processing_timeout':null,retryable:polls>=limit,
     provider_state:{...ctx.job.provider_state,polls,nextCheckAt:new Date(ctx.rt.now()+seconds*1000).toISOString()}});
 }
+function completed(value:unknown){return value==='complete'||value==='completed';}
 function id(ctx: PublicationContext) {
   const value=ctx.job.provider_state.destination;
   if(!value||!/^\d+$/.test(value))throw new PublicationFault('account_missing');
@@ -30,7 +32,7 @@ export async function metaPublished(ctx: PublicationContext): Promise<boolean> {
   if(ctx.job.platform==='facebook'&&state.videoId) {
     const data=await graph(ctx.rt,token,`${state.videoId}?fields=status`);
     const status=data.status as {publishing_phase?:{status?:string;publish_status?:string}}|undefined;
-    return status?.publishing_phase?.status==='complete'&&
+    return completed(status?.publishing_phase?.status)&&
       (!status.publishing_phase.publish_status||status.publishing_phase.publish_status==='published');
   }
   return false;
@@ -102,13 +104,16 @@ export async function stepMeta(ctx: PublicationContext) {
     const status=data.status as {video_status?:string;uploading_phase?:{status?:string};processing_phase?:{status?:string};publishing_phase?:{status?:string;publish_status?:string}}|undefined;
     if(!status)throw new PublicationFault('invalid_provider_response');
     if(status.video_status==='error'||[status.uploading_phase,status.processing_phase,status.publishing_phase].some(phase=>phase?.status==='error'))throw new PublicationFault('processing_failed');
-    if(job.phase==='fb_confirm'&&status.publishing_phase?.status==='complete'&&(!status.publishing_phase.publish_status||status.publishing_phase.publish_status==='published')){
+    if(completed(status.publishing_phase?.status)&&(!status.publishing_phase?.publish_status||status.publishing_phase.publish_status==='published')){
       await ctx.save({status:'published',phase:'complete',external_id:state.videoId});return;
     }
-    if(job.phase==='fb_processing'&&(status.processing_phase?.status==='complete'||status.video_status==='ready')){
+    // Hosted uploads can remain upload_complete / processing not_started until finish.
+    // Finalize once upload is complete, then confirm publishing on this same video ID.
+    if(job.phase==='fb_processing'&&(completed(status.uploading_phase?.status)||completed(status.processing_phase?.status)||
+      ['upload_complete','ready'].includes(status.video_status||''))){
       await ctx.save({phase:'fb_finish',provider_state:{...state,polls:0,nextCheckAt:undefined}});return;
     }
-    await wait(ctx,60);return;
+    await wait(ctx,15);return;
   }
   if(job.phase==='fb_finish') {
     await ctx.write('fb_finish',async()=>{
