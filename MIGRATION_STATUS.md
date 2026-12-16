@@ -424,6 +424,8 @@ O envio Facebook existente foi retomado com guardas de ID, proprietário, fase, 
 
 A Agenda agora atualiza enquanto há posts em processamento (5 segundos) ou agendados (30 segundos), somente com a aba ativa, e inclui envios em andamento no contador de pendentes. Isso evita deixar um estado antigo visível após o worker concluir; não acelera o processamento de vídeo feito pelas redes.
 
+Frontend final com essa atualização compilado e publicado no Pages em `6abaaf66-85da-4e72-984e-add56e928dd1`, fonte `b7fc558fd126549bdaf861d15b03cde0191b5945`; sucesso do deploy, typecheck e build confirmados. Agenda conferida na sessão autenticada: um único post com Publicado, zero pendentes, Facebook e Instagram com publicação confirmada e YouTube com publicação confirmada pública, sem erro. Sem upload adicional de mídia nem alteração do limite Free.
+
 O usuário dispensou a investigação de alternativas para arquivos maiores ao saber do limite atual. Permanecem 50 MiB por arquivo e o plano Free. A seleção padrão de Upload e Massa envia o File original, sem compressão, redimensionamento ou conversão de vídeo; a miniatura reduzida é somente uma prévia. A qualidade das versões processadas por cada rede não é uma configuração controlada por este app. Nenhum plano foi contratado.
 
 ## Contrato futuro com o editor (sem integração complexa)
