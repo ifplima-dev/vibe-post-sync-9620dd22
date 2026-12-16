@@ -49,6 +49,9 @@ export function useScheduledPosts() {
       return data.map(post=>({...post,platform_results:receipts(post.platform_results)})) as ScheduledPost[];
     },
     enabled: !!user?.id,
+    refetchInterval: query=>query.state.data?.some(post=>post.status==='publishing')?5000:
+      query.state.data?.some(post=>post.status==='scheduled')?30000:false,
+    refetchIntervalInBackground: false,
   });
 }
 

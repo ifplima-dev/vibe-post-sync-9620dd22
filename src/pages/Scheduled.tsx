@@ -27,7 +27,7 @@ export default function Scheduled() {
     return post.status === filter;
   }) || [];
 
-  const pendingCount = posts?.filter((p) => p.status === "scheduled").length || 0;
+  const pendingCount = posts?.filter((p) => p.status === "scheduled" || p.status === "publishing").length || 0;
 
   const handlePublishNow=async(id:string)=>{
     if(!REAL_PUBLISH_ENABLED){toast({title:'Publicação bloqueada',description:PUBLICATION_BLOCKED_MESSAGE});return;}
