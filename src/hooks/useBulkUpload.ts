@@ -8,6 +8,7 @@ import {publicationSummary} from '@/lib/publicationClient';
 import {generateVideoThumbnail} from '@/lib/videoThumbnail';
 import {titleFromFileName} from '@/lib/fileTitle';
 import {loadDailyTimes,previewAutoSchedule,saveAutoScheduledDraft} from '@/lib/autoSchedule';
+import {uploadOriginalVideo,uploadCapacity} from '@/lib/videoStorage';
 import {saveQueueItem,loadQueue,removeQueueItem,clearQueueDB,type StoredQueueItem} from '@/lib/indexedDB';
 
 export interface BulkUploadItem {
@@ -19,7 +20,7 @@ export interface BulkUploadItem {
 }
 export type BulkItemUpdates=Partial<Pick<BulkUploadItem,'title'|'description'|'scheduleMode'|'individualScheduledDate'|'platforms'|'youtubePrivacy'|'youtubeMadeForKids'|'autoScheduleTimes'>>;
 export interface BulkUploadProgress {total:number;completed:number;failed:number;uploading:number;currentFile?:string;}
-const MAX_VIDEOS=30,MAX_FILE_BYTES=50*1024*1024;
+const MAX_VIDEOS=30;
 function stored(item:BulkUploadItem,userId:string):StoredQueueItem{return {
   id:item.id,userId,videoBlob:item.file,fileName:item.file.name,fileSize:item.file.size,fileType:item.file.type,
   title:item.title,description:item.description,platforms:item.platforms,scheduleMode:item.scheduleMode,
@@ -62,9 +63,11 @@ export function useBulkUpload(){
     const ownerId=user.id;
     if(adding.current||processing.current)return {success:false,error:'Aguarde a preparação da fila atual.'};
     if(queueRef.current.length+files.length>MAX_VIDEOS)return {success:false,error:'Máximo de 30 vídeos por fila.'};
-    if(files.some(file=>!file.type.startsWith('video/')||file.size>MAX_FILE_BYTES))return {success:false,error:'Use vídeos de até 50 MB, compatíveis com o armazenamento atual.'};
+    if(files.some(file=>!file.type.startsWith('video/')))return {success:false,error:'Selecione apenas vídeos.'};
     adding.current=true;setIsAdding(true);
     try {
+    const capacity=await uploadCapacity();
+    if(files.some(file=>file.size>capacity.maxFileBytes))return {success:false,error:`Limite atual: ${Math.floor(capacity.maxFileBytes/1024/1024)} MB por vídeo.`};
     const times=await loadDailyTimes(ownerId);
     const reserved=queueRef.current.filter(item=>!item.postId&&item.scheduleMode==='scheduled'&&item.individualScheduledDate)
       .map(item=>brasiliaToUTC(item.individualScheduledDate!).toISOString());
@@ -91,11 +94,7 @@ export function useBulkUpload(){
   };
   const upload=async(item:BulkUploadItem,ownerId:string)=>{
     if(item.fileUrl)return item.fileUrl;
-    const extension=(item.file.name.split('.').pop()||'mp4').replace(/[^a-z0-9]/gi,'').slice(0,8)||'mp4';
-    const path=ownerId+'/'+item.id+'.'+extension;
-    const {error}=await supabase.storage.from('videos').upload(path,item.file,{contentType:item.file.type,upsert:false,cacheControl:'3600'});
-    if(error&&String('statusCode' in error?error.statusCode:'')!=='409'&&!error.message.toLowerCase().includes('already exists'))throw new Error('Falha ao armazenar o vídeo.');
-    return supabase.storage.from('videos').getPublicUrl(path).data.publicUrl;
+    return uploadOriginalVideo(item.file,ownerId,item.id);
   };
   const processQueue=async(includeFailed=false)=>{
     if(!user?.id||processing.current)return;
@@ -109,7 +108,7 @@ export function useBulkUpload(){
       if(!item.postId&&!item.autoScheduleTimes&&item.scheduleMode==='scheduled'&&(!item.individualScheduledDate||brasiliaToUTC(item.individualScheduledDate).getTime()<Date.now()+5*60_000))throw new Error('Escolha um horário ao menos cinco minutos no futuro.');
     }
     processing.current=true;setIsProcessing(true);
-    try{await ensureUploadCapacity(candidates.filter(item=>!item.fileUrl).map(item=>({size:item.file.size})));}
+    try{await ensureUploadCapacity(candidates.filter(item=>!item.fileUrl).map(item=>({size:item.file.size,id:item.id})));}
     catch(error){if(owner.current===ownerId){processing.current=false;setIsProcessing(false);}throw error;}
     if(owner.current!==ownerId)return;
     controller.current=new AbortController();

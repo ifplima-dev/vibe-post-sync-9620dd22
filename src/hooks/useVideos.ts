@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import {uploadOriginalVideo,originalVideoUploadId} from '@/lib/videoStorage';
 
 export interface Video {
   id: string;
@@ -87,6 +88,9 @@ export function useUploadVideo() {
   return useMutation({
     mutationFn: async (file: File) => {
       if (!user?.id) throw new Error("Usuário não autenticado");
+      if(file.type.startsWith('video/')){
+        return uploadOriginalVideo(file,user.id,originalVideoUploadId(file,user.id));
+      }
 
       const ext = extensionFromFile(file);
       const fileName = `${user.id}/${crypto.randomUUID()}.${ext}`;

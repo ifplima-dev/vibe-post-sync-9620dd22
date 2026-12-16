@@ -4,12 +4,14 @@ import { runPublication, publicationResult, type PublicationResult } from './pub
 
 export const SUPPORTED_PUBLICATION_PLATFORMS=['facebook','instagram','youtube'];
 export type YouTubePrivacy='private'|'unlisted'|'public';
-export async function ensureUploadCapacity(files:{size:number}[]){
-  const {data,error}=await supabase.functions.invoke('social-health',{body:{capacityOnly:true}});
+export async function ensureUploadCapacity(files:{size:number;id?:string}[]){
+  const {data,error}=await supabase.functions.invoke('social-health',{body:{capacityOnly:true,retryAssetIds:files.map(file=>file.id).filter(Boolean)}});
   const remaining=data?.storage?.remainingBytes;
   if(error||!Number.isSafeInteger(remaining)||remaining<0)throw new Error('Não foi possível conferir o espaço. Tente novamente antes de enviar.');
+  if(files.some(file=>file.size>data.storage.maxFileBytes))throw new Error(`Limite atual: ${Math.floor(data.storage.maxFileBytes/1024/1024)} MB por vídeo.`);
   const bytes=files.reduce((total,file)=>total+file.size,0);
-  if(bytes>remaining)throw new Error(`O lote precisa de ${Math.ceil(bytes/1000000)} MB; restam ${Math.floor(remaining/1000000)} MB no limite de armazenamento atual. Reduza o lote ou o tamanho dos vídeos.`);
+  const retryCredit=Number.isSafeInteger(data.storage.retryCreditBytes)?data.storage.retryCreditBytes:0;
+  if(bytes>remaining+retryCredit)throw new Error(`O lote precisa de ${Math.ceil(bytes/1000000)} MB; restam ${Math.floor(remaining/1000000)} MB no armazenamento atual. Reduza o lote ou libere espaço.`);
 }
 export async function resumeSavedPost(postId:string){
   requireRealPublishing();

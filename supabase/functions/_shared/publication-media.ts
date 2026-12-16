@@ -1,16 +1,17 @@
 import { validateOwnedMediaURL } from './security.ts';
 import { PublicationFault, type PublicationInput, type PublicationRuntime } from './publication-types.ts';
 import { boundedBody, providerFetch } from './publication-http.ts';
+import {storageConfig} from './storage-config.ts';
 
 export const MAX_STORED_VIDEO_BYTES = 50 * 1024 * 1024;
 export const YOUTUBE_CHUNK_BYTES = 8 * 1024 * 1024;
-export function normalizePublication(raw: Record<string, unknown>, userId: string, base: string): PublicationInput {
+export function normalizePublication(raw: Record<string, unknown>, userId: string, base: string,mediaOrigin=''): PublicationInput {
   if (!['facebook','instagram','youtube'].includes(String(raw.platform))) throw new PublicationFault('unsupported_platform');
   if (typeof raw.requestId !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(raw.requestId)) throw new PublicationFault('invalid_request');
   if (typeof raw.videoUrl !== 'string') throw new PublicationFault('invalid_request');
   const urls = raw.mediaUrls == null ? [raw.videoUrl] : raw.mediaUrls;
   if (!Array.isArray(urls) || urls.length<1 || urls.length>10 || urls[0]!==raw.videoUrl || new Set(urls).size!==urls.length) throw new PublicationFault('invalid_request');
-  try { for (const url of urls) validateOwnedMediaURL(url,userId,base); }
+  try { for (const url of urls) validateOwnedMediaURL(url,userId,base,mediaOrigin); }
   catch { throw new PublicationFault('invalid_request'); }
   const mediaType = raw.mediaType ?? 'video';
   if (!['video','image'].includes(String(mediaType)) || (mediaType==='video'&&urls.length!==1) ||
@@ -31,7 +32,7 @@ export async function mediaInfo(url: string, input: PublicationInput, rt: Public
   const size=Number(response.headers.get('content-length'));
   const contentType=(response.headers.get('content-type')||'').split(';')[0].toLowerCase();
   const image=input.mediaType==='image';
-  if(!Number.isSafeInteger(size)||size<=0||size>(image?8*1024*1024:MAX_STORED_VIDEO_BYTES)||
+  if(!Number.isSafeInteger(size)||size<=0||size>(image?8*1024*1024:storageConfig(rt.env).maxFileBytes)||
       (image&&!['image/jpeg','image/png'].includes(contentType))||(!image&&!contentType.startsWith('video/'))||
       (image&&input.platform==='instagram'&&contentType!=='image/jpeg'))throw new PublicationFault('unsupported_media');
   return {size,contentType};

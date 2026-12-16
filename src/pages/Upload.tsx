@@ -1,4 +1,6 @@
 import {titleFromFileName} from '@/lib/fileTitle';
+import {useUploadCapacity} from '@/hooks/useUploadCapacity';
+import {originalVideoUploadId} from '@/lib/videoStorage';
 import {YouTubeOptions} from '@/components/social/YouTubeOptions';
 import {savePublicationDraft,publishSavedPost,ensureUploadCapacity,SUPPORTED_PUBLICATION_PLATFORMS,type YouTubePrivacy,type PostDraft} from '@/lib/publicationApi';
 import {publicationSummary} from '@/lib/publicationClient';
@@ -52,10 +54,9 @@ const ASPECT_RATIOS: Record<AspectRatioKey, {
 const MAX_CAPTION_LENGTH = 2200;
 
 // The current Supabase Free storage limit applies before a provider receives the video.
-const MAX_VIDEO_SIZE_MB = 50;
-const MAX_VIDEO_SIZE_BYTES = MAX_VIDEO_SIZE_MB * 1024 * 1024;
 
 export default function Upload() {
+  const {maxFileBytes:MAX_VIDEO_SIZE_BYTES,maxFileMB:MAX_VIDEO_SIZE_MB}=useUploadCapacity();
   const [youtubePrivacy,setYouTubePrivacy]=useState<YouTubePrivacy>('private');
   const [youtubeMadeForKids,setYouTubeMadeForKids]=useState<boolean|undefined>();
   const pendingDraft=useRef<PostDraft|null>(null);
@@ -140,7 +141,7 @@ export default function Upload() {
     }
     const file=files[0];
     if (file.size > MAX_VIDEO_SIZE_BYTES) {
-      toast({title:'Arquivo muito grande',description:'Use um vídeo de até 50 MB.',variant:'destructive'});
+      toast({title:'Arquivo muito grande',description:`Use um vídeo de até ${MAX_VIDEO_SIZE_MB} MB.`,variant:'destructive'});
       return;
     }
     pendingDraft.current=null;
@@ -261,7 +262,7 @@ export default function Upload() {
     try {
       let draft=pendingDraft.current;
       if(!draft){
-        await ensureUploadCapacity(mediaFiles);
+        await ensureUploadCapacity(mediaFiles.map(file=>({size:file.size,id:originalVideoUploadId(file,user.id)})));
         const urls:string[]=[];
         for(const original of mediaFiles){
           const file=original;
@@ -648,7 +649,7 @@ export default function Upload() {
 
         {selectedPlatforms.includes('youtube')&&<YouTubeOptions privacy={youtubePrivacy} madeForKids={youtubeMadeForKids} disabled={isUploading}
           onChange={value=>{if(value.youtubePrivacy)setYouTubePrivacy(value.youtubePrivacy);if(value.youtubeMadeForKids!==undefined)setYouTubeMadeForKids(value.youtubeMadeForKids);}}/>}
-        <p className="text-xs text-muted-foreground">Armazenamento atual: vídeos de até 50 MB. Os arquivos enviados usam links públicos.</p>
+        <p className="text-xs text-muted-foreground">Armazenamento atual: vídeos de até {MAX_VIDEO_SIZE_MB} MB. O vídeo original é enviado sem compressão e usa um link público.</p>
         {/* Schedule Toggle */}
         <div className="card-elevated p-4 space-y-4">
           <div className="flex items-center justify-between">

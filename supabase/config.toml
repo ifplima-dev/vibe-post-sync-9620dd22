@@ -48,3 +48,6 @@ verify_jwt = false
 
 [functions.social-health]
 verify_jwt = false
+
+[functions.media-upload]
+verify_jwt = false

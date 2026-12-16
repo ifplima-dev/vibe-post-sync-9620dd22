@@ -3,6 +3,7 @@ import { publicationStep } from './publication-engine.ts';
 import { makePublicationStore } from './publication-store.ts';
 import { normalizePublication } from './publication-media.ts';
 import { PublicationFault, publicationRuntime, receipt, requirePublicationPlatform, type PublicationInput, type PublicationJob } from './publication-types.ts';
+import {storageConfig} from './storage-config.ts';
 
 export async function stepSavedPost(userId: string,postId: unknown,retry=false,action='step') {
   if(typeof postId!=='string'||!/^[0-9a-f-]{36}$/i.test(postId))throw new PublicationFault('invalid_request');
@@ -14,7 +15,7 @@ export async function stepSavedPost(userId: string,postId: unknown,retry=false,a
     requestId:post.id,platform,videoUrl:post.video_file_url,mediaUrls:post.media_urls||[post.video_file_url],
     mediaType:post.media_type||'video',title:post.title,description:post.description||'',
     youtubePrivacy:post.youtube_privacy,youtubeMadeForKids:post.youtube_made_for_kids,
-  },userId,Deno.env.get('SUPABASE_URL')!));
+  },userId,Deno.env.get('SUPABASE_URL')!,storageConfig(name=>Deno.env.get(name)).mediaOrigin));
   for(const input of inputs)requirePublicationPlatform(input.platform,publicationRuntime);
   const {error:attemptError}=await client.from('scheduled_posts').update({last_attempt_at:new Date().toISOString()})
     .eq('id',post.id).eq('user_id',userId);

@@ -343,6 +343,40 @@ export type Database = {
         }
         Relationships: []
       }
+      r2_uploads: {
+        Row: {
+          byte_size: number
+          content_type: string
+          created_at: string
+          file_name: string
+          id: string
+          object_key: string
+          uploaded_at: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          byte_size: number
+          content_type: string
+          created_at?: string
+          file_name: string
+          id: string
+          object_key: string
+          uploaded_at?: string | null
+          user_id: string
+        }
+        Update: {
+          byte_size?: number
+          content_type?: string
+          created_at?: string
+          file_name?: string
+          id?: string
+          object_key?: string
+          uploaded_at?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       scheduled_posts: {
         Row: {
           created_at: string
@@ -544,6 +578,7 @@ export type Database = {
           scheduled_date: string
         }[]
       }
+      r2_storage_usage_bytes: { Args: { p_owner: string }; Returns: number }
       release_publication_tick: {
         Args: { p_owner: string }
         Returns: undefined
@@ -558,6 +593,32 @@ export type Database = {
           p_user: string
         }
         Returns: Json
+      }
+      reserve_r2_upload: {
+        Args: {
+          p_extension: string
+          p_id: string
+          p_name: string
+          p_owner: string
+          p_size: number
+          p_type: string
+        }
+        Returns: {
+          byte_size: number
+          content_type: string
+          created_at: string
+          file_name: string
+          id: string
+          object_key: string
+          uploaded_at: string | null
+          user_id: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "r2_uploads"
+          isOneToOne: false
+          isSetofReturn: true
+        }
       }
       save_auto_scheduled_post: {
         Args: { p_draft: Json; p_times: number[] }

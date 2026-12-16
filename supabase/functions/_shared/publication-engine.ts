@@ -4,11 +4,12 @@ import { liveAccount, verifyDestination } from './publication-accounts.ts';
 import { metaPublished, stepMeta } from './publication-meta.ts';
 import { reconcileYouTube, stepYouTube } from './publication-youtube.ts';
 import {instagramQuota} from './publication-limits.ts';
+import {storageConfig} from './storage-config.ts';
 
 export async function publicationStep(raw: Record<string,unknown>,store: PublicationStore,rt: PublicationRuntime) {
   const userId=String(raw.userId||''),base=rt.env('SUPABASE_URL')||'';
   if(!/^[0-9a-f-]{36}$/i.test(userId))throw new PublicationFault('invalid_request');
-  const input=normalizePublication(raw,userId,base);
+  const input=normalizePublication(raw,userId,base,storageConfig(rt.env).mediaOrigin);
   requirePublicationPlatform(input.platform,rt);
   const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(input)));
   const hash=Array.from(new Uint8Array(bytes)).map(b=>b.toString(16).padStart(2,'0')).join('');

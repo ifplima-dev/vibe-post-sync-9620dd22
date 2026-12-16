@@ -1,0 +1,8 @@
+{
+  "rules": [{
+    "id": "SocialHub original video uploads",
+    "allowed": {"origins":["https://socialhub-staging.pages.dev"],"methods":["PUT","HEAD"],"headers":["content-type"]},
+    "exposeHeaders": ["ETag"],
+    "maxAgeSeconds": 3600
+  }]
+}

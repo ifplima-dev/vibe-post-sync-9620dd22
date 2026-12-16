@@ -13,8 +13,10 @@ import { REAL_PUBLISH_ENABLED, PUBLICATION_BLOCKED_MESSAGE } from "@/lib/publish
 import { SUPPORTED_PUBLICATION_PLATFORMS } from "@/lib/publicationApi";
 import { brasiliaToUTC } from "@/lib/timezone";
 import {BatchSettings} from '@/components/bulk-upload/BatchSettings';
+import {useUploadCapacity} from '@/hooks/useUploadCapacity';
 
 export default function BulkUpload() {
+  const capacity=useUploadCapacity();
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { data: accounts } = useConnectedAccounts();
@@ -295,7 +297,7 @@ export default function BulkUpload() {
 
         {/* Actions */}
         {processingUploads&&<Button variant="outline" className="w-full" onClick={cancelProcessing}>Pausar fila após a etapa atual</Button>}
-        {hasQueue&&<p className="text-xs text-muted-foreground">Até 30 vídeos, 50 MB por arquivo e 1 GB de armazenamento total no plano atual. Mantenha a página aberta até os arquivos serem enviados e os itens salvos na Agenda. Depois, o servidor continua publicando. Pausar interrompe os próximos uploads; os itens já salvos continuam na Agenda.</p>}
+        {hasQueue&&<p className="text-xs text-muted-foreground">Até 30 vídeos, {capacity.maxFileMB} MB por arquivo e {capacity.data?Math.floor(capacity.data.remainingBytes/1000000)+' MB disponíveis':'verificação de espaço antes do envio'}. Os vídeos originais são enviados sem compressão. Mantenha a página aberta até os arquivos serem enviados e os itens salvos na Agenda. Depois, o servidor continua publicando. Pausar interrompe os próximos uploads; os itens já salvos continuam na Agenda.</p>}
         {hasQueue && !isComplete && (
           <div className="space-y-3">
             {/* Summary */}

@@ -85,10 +85,10 @@ export function secureHandler(
       if(options.publish&&!options.scheduler&&publishOwner&&body.userId!==publishOwner)return fail('Publicação restrita ao proprietário deste SocialHub.',403);
       if (options.publish && !options.scheduler && body.videoUrl) {
         try {
-          validateOwnedMediaURL(body.videoUrl, String(body.userId), rt.env('SUPABASE_URL') ?? '');
+          validateOwnedMediaURL(body.videoUrl, String(body.userId), rt.env('SUPABASE_URL') ?? '',rt.env('SOCIALHUB_STORAGE_PROVIDER')==='r2'?rt.env('SOCIALHUB_MEDIA_ORIGIN'):'');
           if (body.mediaUrls !== undefined && body.mediaUrls !== null) {
             if (!Array.isArray(body.mediaUrls)) return fail('Lista de mídias inválida.', 400);
-            for (const url of body.mediaUrls) validateOwnedMediaURL(url, String(body.userId), rt.env('SUPABASE_URL') ?? '');
+            for (const url of body.mediaUrls) validateOwnedMediaURL(url, String(body.userId), rt.env('SUPABASE_URL') ?? '',rt.env('SOCIALHUB_STORAGE_PROVIDER')==='r2'?rt.env('SOCIALHUB_MEDIA_ORIGIN'):'');
           }
         } catch { return fail('Mídia fora do storage autorizado deste usuário.', 400); }
       }
@@ -103,10 +103,12 @@ export function secureHandler(
 }
 
 /** Restrict server-side downloads/pull URLs to this environment and owner's bucket path. */
-export function validateOwnedMediaURL(input: unknown, userId: string, base: string) {
+export function validateOwnedMediaURL(input: unknown, userId: string, base: string,mediaOrigin='') {
   if (typeof input !== 'string') throw new Error('Mídia inválida.');
   const url = new URL(input); const origin = new URL(base).origin;
   const path = decodeURIComponent(url.pathname);
+  if(mediaOrigin&&url.origin===mediaOrigin&&url.protocol==='https:'&&!url.search&&!url.hash&&!url.username&&!url.password&&
+    new RegExp(`^/media/${userId}/[a-f0-9-]{36}\\.[a-z0-9]{1,8}$`).test(path))return url.href;
   if (url.origin !== origin || url.username || url.password || url.hash ||
       path.split('/').some(part => part === '.' || part === '..') ||
       !['public', 'sign'].some(mode => path.startsWith(`/storage/v1/object/${mode}/videos/${userId}/`))) {

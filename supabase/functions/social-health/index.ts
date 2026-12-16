@@ -4,14 +4,25 @@ import { liveAccount, verifyDestination } from '../_shared/publication-accounts.
 import { PublicationFault, publicationRuntime, type Platform } from '../_shared/publication-types.ts';
 import {instagramQuota} from '../_shared/publication-limits.ts';
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.86.1';
+import {storageConfig} from '../_shared/storage-config.ts';
 
 // No content writes: verifies only this user's selected destinations and refreshes existing Google consent.
 Deno.serve(secureHandler(async req=>{
-  const {userId,capacityOnly}=await req.json(),store=makePublicationStore(),results=[];
+  const {userId,capacityOnly,retryAssetIds}=await req.json(),store=makePublicationStore(),results=[];
+  const config=storageConfig(name=>Deno.env.get(name));
   const client=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
-  const {data:used,error:capacityError}=await client.rpc('socialhub_storage_usage_bytes');
+  if(config.provider==='r2'&&(userId!==Deno.env.get('SOCIALHUB_PUBLISH_OWNER_ID')||!Deno.env.get('SOCIALHUB_R2_SECRET_ACCESS_KEY')||!Deno.env.get('SOCIALHUB_R2_ACCESS_KEY_ID')))
+    return Response.json({success:false,error:'Armazenamento ainda não disponível.'},{status:503});
+  const {data:used,error:capacityError}=config.provider==='r2'?await client.rpc('r2_storage_usage_bytes',{p_owner:userId}):await client.rpc('socialhub_storage_usage_bytes');
   if(capacityError)return Response.json({success:false,error:'Não foi possível verificar o armazenamento.'},{status:503});
-  const storage={usedBytes:Number(used),budgetBytes:1000000000,remainingBytes:Math.max(0,1000000000-Number(used)),maxFileBytes:50*1024*1024,maxBatchVideos:30};
+  let retryCreditBytes=0;
+  if(config.provider==='r2'&&Array.isArray(retryAssetIds)&&retryAssetIds.length<=30&&retryAssetIds.every(id=>typeof id==='string'&&/^[a-f0-9-]{36}$/.test(id))&&retryAssetIds.length){
+    const {data,error}=await client.from('r2_uploads').select('byte_size').eq('user_id',userId).in('id',retryAssetIds);
+    if(error)return Response.json({success:false,error:'Não foi possível verificar o armazenamento.'},{status:503});
+    retryCreditBytes=(data||[]).reduce((sum,row)=>sum+Number(row.byte_size),0);
+  }
+  const storage={provider:config.provider,usedBytes:Number(used),budgetBytes:config.budgetBytes,
+    remainingBytes:Math.max(0,config.budgetBytes-Number(used)),retryCreditBytes,maxFileBytes:config.maxFileBytes,maxBatchVideos:30};
   if(capacityOnly===true)return Response.json({success:true,storage});
   for(const platform of ['facebook','instagram','youtube'] as Platform[]) {
     try {
